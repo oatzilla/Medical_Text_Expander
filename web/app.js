@@ -65,13 +65,58 @@ function setTotalBeds(n, syncToCloud = true) {
   document.querySelectorAll('.ward-total-beds-label').forEach(el => el.textContent = totalBeds);
 
   if (changed) {
-    initEmptyBeds();
-    loadCachedBeds();
+    // Snapshot existing in-memory bed contents so edits are never wiped
+    const existingMap = new Map();
+    if (Array.isArray(bedsData)) {
+      bedsData.forEach(b => {
+        if (b && b.bed_number) existingMap.set(b.bed_number, b);
+      });
+    }
+
+    // Load any cached entries from localStorage for newly revealed beds
+    const cachedMap = new Map();
+    try {
+      const slot = getActiveWorkspaceSlot();
+      const wsUser = getActiveWorkspaceUser() || 'admin';
+      const cached = localStorage.getItem('ward_bed_notes_cache_' + wsUser) || (slot === 0 ? localStorage.getItem('ward_bed_notes_cache') : null);
+      if (cached) {
+        const arr = JSON.parse(cached);
+        if (Array.isArray(arr)) {
+          arr.forEach(item => {
+            if (item && item.bed_number) cachedMap.set(item.bed_number, item);
+          });
+        }
+      }
+    } catch {}
+
+    // Rebuild 1..totalBeds preserving all existing in-memory content
+    bedsData = [];
+    for (let i = 1; i <= totalBeds; i++) {
+      if (existingMap.has(i)) {
+        bedsData.push(existingMap.get(i));
+      } else if (cachedMap.has(i)) {
+        bedsData.push(cachedMap.get(i));
+      } else {
+        bedsData.push({
+          bed_number: i,
+          content: '',
+          updated_at: null,
+          updated_by: ''
+        });
+      }
+    }
+
+    bedGeneration++;
+    bedVersion = null;
+    bedFullFetchAt = 0;
+    bedRetryAt = 0;
+
     if (activeBedNumber > totalBeds) activeBedNumber = 1;
+    saveBedsToLocalCache();
     renderBeds();
     updateStats();
     if (syncToCloud && typeof saveUsersCatalogToCloud === 'function') {
-      saveUsersCatalogToCloud(usersCatalogCache);
+      saveUsersCatalogToCloud(usersCatalogCache).catch(err => console.warn('Sync totalBeds to Row 101 failed:', err));
     }
     if (typeof fetchAllBeds === 'function' && getCurrentUser()) {
       fetchAllBeds();
@@ -81,6 +126,8 @@ function setTotalBeds(n, syncToCloud = true) {
 
 let bedsData = [];
 let prevContentMap = new Map();
+let lastLocalBedSaveMap = new Map();
+let row101UpdatedAt = null;
 let currentFilter = 'all';
 let currentSearch = '';
 let activeBedNumber = 1;
@@ -125,7 +172,8 @@ let emailConfigCache = {
 let activeOtpState = {
   username: "",
   code: "",
-  expiresAt: 0
+  expiresAt: 0,
+  attempts: 0
 };
 
 function getCurrentUser() {
@@ -389,6 +437,29 @@ function getRemoteBedNumber(bedNum) {
   return slot === 0 ? bedNum : (slot * 100) + bedNum;
 }
 
+async function upsertBedRow(remoteBedNum, content, updatedAt, updatedBy) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?on_conflict=bed_number`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_KEY,
+      'Authorization': `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates,return=minimal'
+    },
+    body: JSON.stringify({
+      bed_number: remoteBedNum,
+      content: content,
+      updated_at: updatedAt,
+      updated_by: updatedBy
+    })
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Upsert bed_notes (${remoteBedNum}) failed: HTTP ${res.status}${errText ? ' ' + errText : ''}`);
+  }
+  return res;
+}
+
 async function fetchUsersCatalogFromCloud() {
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.101&select=content,updated_at,updated_by`, {
@@ -400,6 +471,9 @@ async function fetchUsersCatalogFromCloud() {
     if (res.ok) {
       const data = await res.json();
       if (data && data.length > 0 && data[0].content) {
+        if (data[0].updated_at) {
+          row101UpdatedAt = data[0].updated_at;
+        }
         const parsed = JSON.parse(data[0].content);
         if (parsed) {
           if (Array.isArray(parsed.users) && parsed.users.length > 0) {
@@ -483,59 +557,54 @@ async function saveUsersCatalogToCloud(usersList) {
     localStorage.setItem('ward_email_config_cache', JSON.stringify(emailConfigCache));
   } catch {}
 
-  try {
-    const nowIso = new Date().toISOString();
-    await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.101`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        content: jsonStr,
-        updated_at: nowIso,
-        updated_by: getCurrentUser() ? (getCurrentUser().username || 'admin') : 'system'
-      })
-    });
-  } catch (err) {
-    console.error('saveUsersCatalogToCloud error:', err);
-  }
+  const nowIso = new Date().toISOString();
+  const updatedBy = getCurrentUser() ? (getCurrentUser().username || 'admin') : 'system';
+  await upsertBedRow(101, jsonStr, nowIso, updatedBy);
+  row101UpdatedAt = nowIso;
 }
 
 async function ensureUserSlotRowsExist(userSlot, username) {
-  if (!userSlot || userSlot <= 0) return true;
+  if (userSlot === null || userSlot === undefined || userSlot < 0) return true;
   try {
-    const minBed = (userSlot * 100) + 1;
-    const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.${minBed}&select=bed_number`, {
+    const minBed = userSlot === 0 ? 1 : (userSlot * 100) + 1;
+    const maxBed = userSlot === 0 ? totalBeds : (userSlot * 100) + totalBeds;
+    const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=gte.${minBed}&bed_number=lte.${maxBed}&select=bed_number`, {
       headers: {
         'apikey': SUPABASE_KEY,
         'Authorization': `Bearer ${SUPABASE_KEY}`
       }
     });
+    const existingSet = new Set();
     if (checkRes.ok) {
       const rows = await checkRes.json();
-      if (rows && rows.length > 0) return true;
+      if (Array.isArray(rows)) {
+        if (rows.length >= totalBeds) return true;
+        rows.forEach(r => existingSet.add(r.bed_number));
+      }
     }
 
     const rowsToInsert = [];
     const nowIso = new Date().toISOString();
     for (let i = 1; i <= totalBeds; i++) {
-      rowsToInsert.push({
-        bed_number: (userSlot * 100) + i,
-        content: '',
-        updated_at: nowIso,
-        updated_by: username || 'user'
-      });
+      const bedNum = userSlot === 0 ? i : (userSlot * 100) + i;
+      if (!existingSet.has(bedNum)) {
+        rowsToInsert.push({
+          bed_number: bedNum,
+          content: '',
+          updated_at: nowIso,
+          updated_by: username || (userSlot === 0 ? 'admin' : 'user')
+        });
+      }
     }
+    if (rowsToInsert.length === 0) return true;
 
-    const postRes = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes`, {
+    const postRes = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?on_conflict=bed_number`, {
       method: 'POST',
       headers: {
         'apikey': SUPABASE_KEY,
         'Authorization': `Bearer ${SUPABASE_KEY}`,
         'Content-Type': 'application/json',
-        'Prefer': 'return=minimal'
+        'Prefer': 'resolution=ignore-duplicates,return=minimal'
       },
       body: JSON.stringify(rowsToInsert)
     });
@@ -604,7 +673,7 @@ function updateWorkspaceSelectOptions() {
   wsSelect.appendChild(optAdmin);
 
   usersCatalogCache.forEach(u => {
-    if (u.username.toLowerCase() !== 'admin' && u.is_active !== false) {
+    if (u.user_slot !== 0 && u.id !== 'u_admin' && u.is_active !== false) {
       const opt = document.createElement('option');
       opt.value = u.username;
       opt.textContent = `👩‍⚕️ เตียงของ: ${u.display_name} (${u.username})`;
@@ -732,6 +801,18 @@ function initEmptyBeds() {
       updated_by: ''
     });
   }
+}
+
+// Persist current workspace bedsData to localStorage cache
+function saveBedsToLocalCache() {
+  try {
+    const slot = getActiveWorkspaceSlot();
+    const wsUser = getActiveWorkspaceUser() || 'admin';
+    localStorage.setItem('ward_bed_notes_cache_' + wsUser, JSON.stringify(bedsData));
+    if (slot === 0) {
+      localStorage.setItem('ward_bed_notes_cache', JSON.stringify(bedsData));
+    }
+  } catch {}
 }
 
 // Load cached beds from LocalStorage (Instant offline display)
@@ -902,6 +983,8 @@ function maskEmail(email) {
 }
 
 function buildOtpHtml(toName, otpCode) {
+  const safeName = escapeHtml(toName || 'พยาบาล');
+  const safeOtp = escapeHtml(String(otpCode || ''));
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -928,12 +1011,12 @@ function buildOtpHtml(toName, otpCode) {
     <div class="content">
       <h3 style="margin-top:0; color:#334155;">รหัสยืนยันกู้คืนรหัสผ่าน (OTP)</h3>
       <p style="color:#64748b; font-size:14px; margin-bottom:10px;">
-        สวัสดีคุณ <strong>${toName || 'พยาบาล'}</strong>,<br>
+        สวัสดีคุณ <strong>${safeName}</strong>,<br>
         คุณได้ขอรหัสเพื่อรีเซ็ตรหัสผ่านเข้าสู่ระบบ Medical Text Expander
       </p>
       <div class="otp-card">
         <div style="font-size:12px; color:#047857; margin-bottom:4px; font-weight:600;">รหัส OTP สำหรับตั้งรหัสผ่านใหม่</div>
-        <div class="otp-code">${otpCode}</div>
+        <div class="otp-code">${safeOtp}</div>
         <div style="font-size:11px; color:#059669; margin-top:6px;">⏱️ รหัสนี้มีอายุ 10 นาที (ใช้ได้เพียง 1 ครั้ง)</div>
       </div>
       <div class="notice">
@@ -1231,12 +1314,12 @@ function renderUsersTable(filterText = '') {
 
     let actionBtns = '';
     // Switch to view bed
-    actionBtns += `<button type="button" class="btn btn-secondary btn-sm" onclick="handleAdminSwitchToUser('${escapeHtml(u.username)}')" title="สลับดูเตียงของผู้ใช้นี้" style="margin-right:4px; padding:3px 7px; font-size:12px;">
+    actionBtns += `<button type="button" class="btn btn-secondary btn-sm" data-action="switch" data-username="${escapeHtml(u.username)}" title="สลับดูเตียงของผู้ใช้นี้" style="margin-right:4px; padding:3px 7px; font-size:12px;">
       <i class="fa-solid fa-eye"></i> ดูเตียง
     </button>`;
 
     // Edit button
-    actionBtns += `<button type="button" class="btn btn-secondary btn-sm" onclick="handleOpenEditUserModal('${escapeHtml(u.id || u.username)}')" title="แก้ไขข้อมูล" style="margin-right:4px; padding:3px 7px; font-size:12px;">
+    actionBtns += `<button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-user-id="${escapeHtml(u.id || u.username)}" title="แก้ไขข้อมูล" style="margin-right:4px; padding:3px 7px; font-size:12px;">
       <i class="fa-solid fa-pen"></i>
     </button>`;
 
@@ -1244,11 +1327,11 @@ function renderUsersTable(filterText = '') {
     const isPrimaryRoot = (u.user_slot === 0 || u.id === 'u_admin');
     if (!isPrimaryRoot) {
       const isAct = u.is_active !== false;
-      actionBtns += `<button type="button" class="btn btn-secondary btn-sm" onclick="handleToggleUserActive('${escapeHtml(u.username)}')" title="${isAct ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}" style="margin-right:4px; padding:3px 7px; font-size:12px; color:${isAct ? '#f59e0b' : '#10b981'};">
+      actionBtns += `<button type="button" class="btn btn-secondary btn-sm" data-action="toggle" data-username="${escapeHtml(u.username)}" title="${isAct ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}" style="margin-right:4px; padding:3px 7px; font-size:12px; color:${isAct ? '#f59e0b' : '#10b981'};">
         <i class="fa-solid ${isAct ? 'fa-ban' : 'fa-check'}"></i>
       </button>`;
 
-      actionBtns += `<button type="button" class="btn btn-secondary btn-sm" onclick="handleDeleteUser('${escapeHtml(u.username)}')" title="ลบผู้ใช้" style="padding:3px 7px; font-size:12px; color:#ef4444;">
+      actionBtns += `<button type="button" class="btn btn-secondary btn-sm" data-action="delete" data-username="${escapeHtml(u.username)}" title="ลบผู้ใช้" style="padding:3px 7px; font-size:12px; color:#ef4444;">
         <i class="fa-solid fa-trash"></i>
       </button>`;
     }
@@ -1268,12 +1351,32 @@ function renderUsersTable(filterText = '') {
     `;
     tbody.appendChild(tr);
   });
+
+  if (!tbody._hasDelegatedClick) {
+    tbody._hasDelegatedClick = true;
+    tbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-action');
+      if (action === 'switch') {
+        window.handleAdminSwitchToUser(btn.getAttribute('data-username'));
+      } else if (action === 'edit') {
+        window.handleOpenEditUserModal(btn.getAttribute('data-user-id'));
+      } else if (action === 'toggle') {
+        window.handleToggleUserActive(btn.getAttribute('data-username'));
+      } else if (action === 'delete') {
+        window.handleDeleteUser(btn.getAttribute('data-username'));
+      }
+    });
+  }
 }
 
 window.handleAdminSwitchToUser = function(username) {
   closeUserManagementModal();
-  setActiveWorkspaceUser(username);
-  showToast(`👀 กำลังเปิดดูเตียงของ ${username}`, 'info');
+  const target = usersCatalogCache.find(u => u.username.toLowerCase() === String(username || '').toLowerCase());
+  const wsKey = (target && (target.user_slot === 0 || target.id === 'u_admin')) ? 'admin' : username;
+  setActiveWorkspaceUser(wsKey);
+  showToast(`👀 กำลังเปิดดูเตียงของ ${target ? (target.display_name || target.username) : username}`, 'info');
 };
 
 window.handleToggleUserActive = async function(username) {
@@ -1427,6 +1530,10 @@ async function saveAddEditUserSubmit() {
     if (errMsg) { errMsg.textContent = 'กรุณาระบุ Username'; errMsg.style.display = 'flex'; }
     return;
   }
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(formUser)) {
+    if (errMsg) { errMsg.textContent = 'Username ต้องเป็นตัวอักษร a-z, 0-9 หรือ _ และมีความยาว 3-20 ตัวอักษร'; errMsg.style.display = 'flex'; }
+    return;
+  }
   if (!formDisplay) {
     if (errMsg) { errMsg.textContent = 'กรุณาระบุชื่อแสดง (Display Name)'; errMsg.style.display = 'flex'; }
     return;
@@ -1506,13 +1613,14 @@ async function saveAddEditUserSubmit() {
         targetUser.password_hash = await sha256Hex(formPass);
       }
 
-      // If active current user was updated, update local session
+      // If active current user was updated, update whichever storage holds ward_current_user
       const curUser = getCurrentUser();
       if (curUser && (curUser.id === targetUser.id || curUser.username.toLowerCase() === oldUsername.toLowerCase())) {
         curUser.username = targetUser.username;
         curUser.display_name = targetUser.display_name;
         curUser.role = targetUser.role;
-        localStorage.setItem('ward_current_user', JSON.stringify(curUser));
+        const storedInSession = !!sessionStorage.getItem('ward_current_user');
+        setCurrentUser(curUser, !storedInSession);
       }
 
       await saveUsersCatalogToCloud(usersCatalogCache);
@@ -1634,8 +1742,17 @@ function setupEventListeners() {
 
   btnCopyHistoryText.addEventListener('click', () => {
     if (historyPreviewText.value) {
-      navigator.clipboard.writeText(historyPreviewText.value);
-      showToast('คัดลอกข้อความประวัติเรียบร้อย', 'success');
+      const textToCopy = normalizeToCRLF(historyPreviewText.value);
+      const onDone = () => showToast('คัดลอกข้อความประวัติเรียบร้อย', 'success');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(textToCopy).then(onDone).catch(() => {
+          copyViaFallbackTextarea(textToCopy);
+          onDone();
+        });
+      } else {
+        copyViaFallbackTextarea(textToCopy);
+        onDone();
+      }
     }
   });
 
@@ -1817,17 +1934,13 @@ function setupEventListeners() {
           return;
         }
 
-        if (matchedUser.role === 'admin' && matchedUser.password_hash !== enteredHash) {
-          matchedUser.password_hash = enteredHash;
-        }
-
         if (matchedUser.is_active === false) {
           if (errMsg) { errMsg.textContent = '⚠️ บัญชีนี้ถูกปิดการใช้งาน กรุณาติดต่อ Admin'; errMsg.style.display = 'flex'; }
           return;
         }
 
         matchedUser.last_login_at = new Date().toISOString();
-        saveUsersCatalogToCloud(usersCatalogCache);
+        saveUsersCatalogToCloud(usersCatalogCache).catch(err => console.warn('Update last_login_at failed:', err));
 
         setCurrentUser(matchedUser, rememberMe);
         if (matchedUser.role === 'admin') {
@@ -2050,15 +2163,24 @@ function setupEventListeners() {
           return;
         }
 
-        const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-        activeOtpState = {
-          username: targetUser.username,
-          code: otpCode,
-          expiresAt: Date.now() + 10 * 60 * 1000
-        };
+        let otpCode;
+        if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+          const rndArr = new Uint32Array(1);
+          crypto.getRandomValues(rndArr);
+          otpCode = String(100000 + (rndArr[0] % 900000));
+        } else {
+          otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+        }
 
         btnReqOtp.innerHTML = '<i class="fa-solid fa-paper-plane fa-bounce"></i> กำลังส่ง OTP...';
         await sendOtpEmailViaApi(cfg.api_key, cfg.sender, targetUser.email, targetUser.display_name || targetUser.username, otpCode);
+
+        activeOtpState = {
+          username: targetUser.username,
+          code: otpCode,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          attempts: 0
+        };
 
         const maskedEl = document.getElementById('forgotMaskedEmail');
         if (maskedEl) maskedEl.textContent = maskEmail(targetUser.email);
@@ -2105,8 +2227,20 @@ function setupEventListeners() {
         if (errMsg) { errMsg.textContent = 'รหัส OTP หมดอายุแล้ว (เกิน 10 นาที) กรุณาขอรหัสใหม่'; errMsg.style.display = 'block'; }
         return;
       }
+      if (activeOtpState.attempts >= 5) {
+        activeOtpState = { username: '', code: '', expiresAt: 0, attempts: 0 };
+        if (errMsg) { errMsg.textContent = '❌ กรอกรหัส OTP ผิดเกิน 5 ครั้ง กรุณาขอรหัส OTP ใหม่'; errMsg.style.display = 'block'; }
+        return;
+      }
       if (code !== activeOtpState.code) {
-        if (errMsg) { errMsg.textContent = '❌ รหัส OTP ไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง'; errMsg.style.display = 'block'; }
+        activeOtpState.attempts = (activeOtpState.attempts || 0) + 1;
+        const remaining = 5 - activeOtpState.attempts;
+        if (remaining <= 0) {
+          activeOtpState = { username: '', code: '', expiresAt: 0, attempts: 0 };
+          if (errMsg) { errMsg.textContent = '❌ กรอกรหัส OTP ผิดครบ 5 ครั้ง รหัสถูกยกเลิกแล้ว กรุณาขอรหัสใหม่'; errMsg.style.display = 'block'; }
+        } else {
+          if (errMsg) { errMsg.textContent = `❌ รหัส OTP ไม่ถูกต้อง (เหลือโอกาสอีก ${remaining} ครั้ง)`; errMsg.style.display = 'block'; }
+        }
         return;
       }
       if (pass.length < 4) {
@@ -2133,7 +2267,7 @@ function setupEventListeners() {
         targetUser.last_login_at = new Date().toISOString();
         await saveUsersCatalogToCloud(usersCatalogCache);
 
-        activeOtpState = { username: '', code: '', expiresAt: 0 };
+        activeOtpState = { username: '', code: '', expiresAt: 0, attempts: 0 };
         setCurrentUser(targetUser, true);
         if (targetUser.role === 'admin') {
           setActiveWorkspaceUser('admin');
@@ -2146,6 +2280,9 @@ function setupEventListeners() {
         initEmptyBeds();
         loadCachedBeds();
         fetchAllBeds();
+        if (!pollTimer) {
+          pollTimer = setInterval(fetchAllBeds, 15000);
+        }
 
       } catch (err) {
         if (errMsg) { errMsg.textContent = 'เกิดข้อผิดพลาดในการบันทึก กรุณาลองใหม่อีกครั้ง'; errMsg.style.display = 'block'; }
@@ -2228,6 +2365,9 @@ function setupEventListeners() {
         initEmptyBeds();
         loadCachedBeds();
         fetchAllBeds();
+        if (!pollTimer) {
+          pollTimer = setInterval(fetchAllBeds, 15000);
+        }
 
       } catch (err) {
         if (errMsg) { errMsg.textContent = 'เกิดข้อผิดพลาดในการบันทึก กรุณาลองใหม่อีกครั้ง'; errMsg.style.display = 'block'; }
@@ -2270,9 +2410,20 @@ function setupEventListeners() {
         showToast('กรุณาระบุจำนวนเตียงระหว่าง 1 ถึง 60', 'warning');
         return;
       }
-      setTotalBeds(val, true);
-      renderUsersTable();
-      showToast(`บันทึกจำนวนเตียงวอร์ดเป็น ${val} เตียงเรียบร้อยแล้ว (ซิงค์ Cloud Row 101)`, 'success');
+      btnSaveBedCount.disabled = true;
+      try {
+        await fetchUsersCatalogFromCloud();
+        inpBedCount.value = val;
+        setTotalBeds(val, false);
+        await saveUsersCatalogToCloud(usersCatalogCache);
+        renderUsersTable();
+        showToast(`บันทึกจำนวนเตียงวอร์ดเป็น ${val} เตียงเรียบร้อยแล้ว (ซิงค์ Cloud Row 101)`, 'success');
+      } catch (err) {
+        console.error('Save ward bed count error:', err);
+        showToast('❌ บันทึกจำนวนเตียงล้มเหลว กรุณาตรวจสอบการเชื่อมต่อ', 'error');
+      } finally {
+        btnSaveBedCount.disabled = false;
+      }
     });
   }
 
@@ -2433,6 +2584,10 @@ function setupEventListeners() {
         if (!isAuthModalMandatory || getCurrentUser()) {
           closeLoginModal();
         }
+      } else if (document.getElementById('editDocModal') && document.getElementById('editDocModal').classList.contains('open')) {
+        closeEditDocModal();
+      } else if (document.getElementById('nicNocModal') && document.getElementById('nicNocModal').classList.contains('open')) {
+        if (typeof closeNicNocModal === 'function') closeNicNocModal();
       } else if (templateModal && templateModal.classList.contains('open')) {
         closeTemplateModal();
       } else if (document.getElementById('docsModal') && document.getElementById('docsModal').classList.contains('open')) {
@@ -2472,7 +2627,7 @@ async function fetchAllBeds() {
     const startBed = slot === 0 ? 1 : (slot * 100) + 1;
     const endBed = slot === 0 ? totalBeds : (slot * 100) + totalBeds;
 
-    const meta = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=gte.${startBed}&bed_number=lte.${endBed}&select=bed_number,updated_at&order=bed_number.asc`, {
+    const meta = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?or=(and(bed_number.gte.${startBed},bed_number.lte.${endBed}),bed_number.eq.101)&select=bed_number,updated_at&order=bed_number.asc`, {
       signal: controller.signal,
       headers: {
         'apikey': SUPABASE_KEY,
@@ -2482,9 +2637,24 @@ async function fetchAllBeds() {
 
     if (!meta.ok) throw new Error(`HTTP ${meta.status}`);
 
-    const version = JSON.stringify(await meta.json());
+    const metaRows = await meta.json();
     if (generation !== bedGeneration || !getCurrentUser() || slot !== getActiveWorkspaceSlot()) return;
 
+    // Piggyback Row 101 (ward_config / users / email_config) change detection
+    const row101Meta = Array.isArray(metaRows) ? metaRows.find(r => r.bed_number === 101) : null;
+    const bedMetaRows = Array.isArray(metaRows) ? metaRows.filter(r => r.bed_number !== 101) : [];
+
+    if (row101Meta && row101Meta.updated_at && row101Meta.updated_at !== row101UpdatedAt) {
+      row101UpdatedAt = row101Meta.updated_at;
+      const prevTotalBeds = totalBeds;
+      await fetchUsersCatalogFromCloud();
+      // If totalBeds changed, setTotalBeds incremented bedGeneration so finally{} will trigger a fresh fetch
+      if (totalBeds !== prevTotalBeds || generation !== bedGeneration || !getCurrentUser() || slot !== getActiveWorkspaceSlot()) {
+        return;
+      }
+    }
+
+    const version = JSON.stringify(bedMetaRows);
     if (version === bedVersion && Date.now() - bedFullFetchAt < 300000) {
       bedFailures = 0;
       bedRetryAt = 0;
@@ -2511,15 +2681,20 @@ async function fetchAllBeds() {
     bedRetryAt = 0;
     setCloudStatus(true);
 
-    if (slot > 0 && data.length < totalBeds) {
+    if (data.length < totalBeds) {
       ensureUserSlotRowsExist(slot, getActiveWorkspaceUser());
     }
 
     // Track changed beds for pulse animation
     const changedBeds = new Set();
+    const nowMs = Date.now();
     data.forEach(item => {
       const localBedNum = slot === 0 ? item.bed_number : item.bed_number - (slot * 100);
       if (localBedNum >= 1 && localBedNum <= totalBeds) {
+        const lastLocalSave = lastLocalBedSaveMap.get(item.bed_number) || 0;
+        if (nowMs - lastLocalSave < 6000) {
+          return;
+        }
         const prev = prevContentMap.get(localBedNum);
         if (prev !== undefined && prev !== (item.content || '')) {
           changedBeds.add(localBedNum);
@@ -2539,13 +2714,7 @@ async function fetchAllBeds() {
     });
 
     // Save to localStorage cache for current workspace
-    try {
-      const wsUser = getActiveWorkspaceUser() || 'admin';
-      localStorage.setItem('ward_bed_notes_cache_' + wsUser, JSON.stringify(bedsData));
-      if (slot === 0) {
-        localStorage.setItem('ward_bed_notes_cache', JSON.stringify(bedsData));
-      }
-    } catch {}
+    saveBedsToLocalCache();
 
     renderBeds(changedBeds);
     updateStats();
@@ -2949,22 +3118,8 @@ async function saveCurrentBed() {
     const nowUtc = new Date().toISOString();
     const remoteBedNum = getRemoteBedNumber(activeBedNumber);
     
-    // 1. Update bed_notes table
-    const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.${remoteBedNum}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        content: content,
-        updated_at: nowUtc,
-        updated_by: author
-      })
-    });
-
-    if (!patchRes.ok) throw new Error(`Save failed: ${patchRes.status}`);
+    // 1. Upsert bed_notes table (handles both existing and newly added beds 31-60)
+    await upsertBedRow(remoteBedNum, content, nowUtc, author);
 
     // 2. Insert into bed_history table
     if (content.trim()) {
@@ -2993,6 +3148,9 @@ async function saveCurrentBed() {
       bed.updated_by = author;
       prevContentMap.set(activeBedNumber, content);
     }
+    saveBedsToLocalCache();
+    bedVersion = null;
+    lastLocalBedSaveMap.set(remoteBedNum, Date.now());
 
     clearEditDraft(activeBedNumber);
     originalEditContent = content;
@@ -3046,25 +3204,18 @@ async function clearCurrentBed() {
       });
     }
 
-    // Clear bed_notes
-    await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.${remoteBedNum}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        content: '',
-        updated_at: nowUtc,
-        updated_by: author
-      })
-    });
+    // Clear bed_notes via Upsert
+    await upsertBedRow(remoteBedNum, '', nowUtc, author);
 
     if (curBed) {
       curBed.content = '';
       curBed.updated_at = nowUtc;
+      curBed.updated_by = author;
+      prevContentMap.set(activeBedNumber, '');
     }
+    saveBedsToLocalCache();
+    bedVersion = null;
+    lastLocalBedSaveMap.set(remoteBedNum, Date.now());
 
     clearEditDraft(activeBedNumber);
     originalEditContent = '';
@@ -3079,6 +3230,17 @@ async function clearCurrentBed() {
   }
 }
 
+function copyViaFallbackTextarea(text) {
+  const ta = document.createElement('textarea');
+  ta.value = normalizeToCRLF(text);
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+}
+
 // Copy Bed Content to Clipboard
 window.copyBedContent = function(bedNum) {
   const bed = bedsData.find(b => b.bed_number === bedNum);
@@ -3090,9 +3252,16 @@ window.copyBedContent = function(bedNum) {
       textToCopy = normalizeToCRLF(sel.toString().trim());
       isPartial = true;
     }
-    navigator.clipboard.writeText(textToCopy).then(() => {
-      showToast(isPartial ? `📋 คัดลอกส่วนที่เลือกเตียง ${bedNum} เรียบร้อย` : `📋 คัดลอกข้อมูลเตียง ${bedNum} แล้ว`, 'success');
-    });
+    const onDone = () => showToast(isPartial ? `📋 คัดลอกส่วนที่เลือกเตียง ${bedNum} เรียบร้อย` : `📋 คัดลอกข้อมูลเตียง ${bedNum} แล้ว`, 'success');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(textToCopy).then(onDone).catch(() => {
+        copyViaFallbackTextarea(textToCopy);
+        onDone();
+      });
+    } else {
+      copyViaFallbackTextarea(textToCopy);
+      onDone();
+    }
   }
 };
 
@@ -3187,25 +3356,19 @@ async function restoreSelectedHistory() {
     const content = normalizeToCRLF(selectedHistoryItem.content || '');
     const remoteBedNum = getRemoteBedNumber(activeBedNumber);
 
-    await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.${remoteBedNum}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        content: content,
-        updated_at: nowUtc,
-        updated_by: `กู้คืนจากประวัติ (${formatDateTimeThai(selectedHistoryItem.created_at)})`
-      })
-    });
+    const restoredBy = `กู้คืนจากประวัติ (${formatDateTimeThai(selectedHistoryItem.created_at)})`;
+    await upsertBedRow(remoteBedNum, content, nowUtc, restoredBy);
 
     const bed = bedsData.find(b => b.bed_number === activeBedNumber);
     if (bed) {
       bed.content = content;
       bed.updated_at = nowUtc;
+      bed.updated_by = restoredBy;
+      prevContentMap.set(activeBedNumber, content);
     }
+    saveBedsToLocalCache();
+    bedVersion = null;
+    lastLocalBedSaveMap.set(remoteBedNum, Date.now());
 
     showToast(`✅ กู้คืนข้อมูลมายังเตียง ${activeBedNumber} สำเร็จแล้ว`, 'success');
     closeHistoryModal();
@@ -3392,20 +3555,11 @@ async function executeBedSwap() {
     const newFromContent = isSwap ? toContent : '';
     const newToContent = fromContent;
 
-    // 3. Update both beds in Supabase bed_notes
-    const updatePromises = [
-      fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.${remoteFromNum}`, {
-        method: 'PATCH',
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: newFromContent, updated_at: nowUtc, updated_by: author })
-      }),
-      fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.${remoteTargetNum}`, {
-        method: 'PATCH',
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: newToContent, updated_at: nowUtc, updated_by: author })
-      })
-    ];
-    await Promise.all(updatePromises);
+    // 3. Upsert both beds in Supabase bed_notes (safe even for beds 31-60)
+    await Promise.all([
+      upsertBedRow(remoteFromNum, newFromContent, nowUtc, author),
+      upsertBedRow(remoteTargetNum, newToContent, nowUtc, author)
+    ]);
 
     // 4. Update local state
     fromBed.content = newFromContent;
@@ -3417,6 +3571,11 @@ async function executeBedSwap() {
     toBed.updated_at = nowUtc;
     toBed.updated_by = author;
     prevContentMap.set(targetBedNum, newToContent);
+
+    saveBedsToLocalCache();
+    bedVersion = null;
+    lastLocalBedSaveMap.set(remoteFromNum, Date.now());
+    lastLocalBedSaveMap.set(remoteTargetNum, Date.now());
 
     // 5. Close modals & update UI
     closeSwapModal();
@@ -3478,7 +3637,12 @@ function showToast(message, type = 'info') {
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
   const icon = type === 'success' ? 'fa-circle-check' : (type === 'error' ? 'fa-triangle-exclamation' : 'fa-info-circle');
-  toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+  const iconEl = document.createElement('i');
+  iconEl.className = `fa-solid ${icon}`;
+  const spanEl = document.createElement('span');
+  spanEl.textContent = String(message ?? '');
+  toast.appendChild(iconEl);
+  toast.appendChild(spanEl);
   toastContainer.appendChild(toast);
 
   setTimeout(() => {
@@ -3725,7 +3889,7 @@ async function initClinicalTemplates() {
   // 2. Fallback to templates.json if cloud fetch was not possible
   if (!loaded) {
     try {
-      const res = await fetch('templates.json?v=1.9.9.2');
+      const res = await fetch('templates.json?v=2.2.0');
       if (!res.ok) throw new Error('Cannot load templates.json');
       templateCategories = await res.json();
       if (Array.isArray(templateCategories)) {
@@ -3763,6 +3927,9 @@ async function initClinicalTemplates() {
 
     renderTemplateCategoryPills();
     renderTemplatesList();
+    if (btnOpenTemplatePicker && allTemplates.length > 0) {
+      btnOpenTemplatePicker.innerHTML = `<i class="fa-solid fa-book-medical"></i> เลือกข้อวินิจฉัย/DAR (${allTemplates.length} เทมเพลต)`;
+    }
     if (allTemplates.length > 0) {
       selectTemplate(allTemplates[0], false);
     }
@@ -3940,29 +4107,46 @@ function closeTemplateModal() {
   }
 }
 
-// Category clean names mapping (avoiding awkward ".." truncation)
-const friendlyCategoryNames = [
-  { icon: "fa-procedures", label: "ก่อน-หลังผ่าตัด" },
-  { icon: "fa-fire", label: "จัดการความปวด" },
-  { icon: "fa-bone", label: "ตรวจระบบกระดูก" },
-  { icon: "fa-heart-pulse", label: "อายุรกรรม" },
-  { icon: "fa-shield-halved", label: "ป้องกันแทรกซ้อน" },
-  { icon: "fa-droplet", label: "สารน้ำ & ขับถ่าย" },
-  { icon: "fa-clipboard-user", label: "ส่งเวร & จำหน่าย" },
-  { icon: "fa-bolt", label: "คีย์ลัดย่อด่วน" },
-  { icon: "fa-person-walking-with-cane", label: "ข้อเข่าเสื่อม (TKA/UKA)" },
-  { icon: "fa-wheelchair", label: "ข้อสะโพก (THA/BHA)" },
-  { icon: "fa-dna", label: "กระดูกสันหลัง (Spine)" },
-  { icon: "fa-bandage", label: "กระดูกหัก (ORIF/Cast)" },
-  { icon: "fa-hospital", label: "ศัลยกรรมเฉพาะทาง" },
-  { icon: "fa-vial-circle-check", label: "เกลือแร่ (Electrolytes)" },
-  { icon: "fa-droplet-slash", label: "ค่าเลือดผิดปกติ (Critical Labs)" },
-  { icon: "fa-dove", label: "ระยะสุดท้าย (Palliative)" },
-  { icon: "fa-brain", label: "ระบบประสาท (Neuro)" },
-  { icon: "fa-lungs", label: "เครื่องช่วยหายใจ (Ventilator)" },
-  { icon: "fa-kit-medical", label: "วิกฤต & ช่วยชีวิต (Critical Care)" },
-  { icon: "fa-radiation", label: "มะเร็งกระดูก & ฉายแสง (Bone Ca & RT)" }
-];
+// Category clean names mapping keyed by category number prefix [N. ...]
+const friendlyCategoryMap = {
+  1: { icon: "fa-procedures", label: "ก่อน-หลังผ่าตัด" },
+  2: { icon: "fa-fire", label: "จัดการความปวด" },
+  3: { icon: "fa-bone", label: "ตรวจระบบกระดูก" },
+  4: { icon: "fa-heart-pulse", label: "อายุรกรรม" },
+  5: { icon: "fa-shield-halved", label: "ป้องกันแทรกซ้อน" },
+  6: { icon: "fa-droplet", label: "สารน้ำ & ขับถ่าย" },
+  7: { icon: "fa-clipboard-user", label: "รับใหม่ ส่งเวร & จำหน่าย" },
+  8: { icon: "fa-bolt", label: "คีย์ลัดย่อด่วน" },
+  9: { icon: "fa-person-walking-with-cane", label: "ข้อเข่าเสื่อม (TKA/UKA)" },
+  10: { icon: "fa-wheelchair", label: "ข้อสะโพก (THA/BHA)" },
+  11: { icon: "fa-dna", label: "กระดูกสันหลัง (Spine)" },
+  12: { icon: "fa-bandage", label: "กระดูกหัก (ORIF/Cast)" },
+  13: { icon: "fa-hospital", label: "ศัลยกรรมเฉพาะทาง" },
+  14: { icon: "fa-vial-circle-check", label: "เกลือแร่ (Electrolytes)" },
+  15: { icon: "fa-droplet-slash", label: "ค่าเลือดผิดปกติ (Critical Labs)" },
+  16: { icon: "fa-dove", label: "ระยะสุดท้าย (Palliative)" },
+  17: { icon: "fa-brain", label: "ระบบประสาท (Neuro)" },
+  18: { icon: "fa-lungs", label: "เครื่องช่วยหายใจ (Ventilator)" },
+  19: { icon: "fa-kit-medical", label: "วิกฤต & ช่วยชีวิต (Critical Care)" },
+  20: { icon: "fa-radiation", label: "มะเร็งกระดูก & ฉายแสง (Bone Ca & RT)" },
+  21: { icon: "fa-x-ray", label: "หลังฉีดสี & รังสีวิทยา" },
+  22: { icon: "fa-person-walking", label: "เวชศาสตร์ฟื้นฟู (Rehab)" },
+  23: { icon: "fa-filter", label: "ล้างไต & โรคไต (Dialysis)" },
+  24: { icon: "fa-stethoscope", label: "อายุรกรรม-วิกฤตเพิ่มเติม" }
+};
+
+function getFriendlyCategoryMeta(categoryName) {
+  const raw = String(categoryName || '');
+  const match = raw.match(/^\s*\[?\s*(\d+)\./);
+  if (match) {
+    const num = parseInt(match[1], 10);
+    if (friendlyCategoryMap[num]) {
+      return friendlyCategoryMap[num];
+    }
+  }
+  const clean = raw.replace(/^\[|\]$/g, '').split('(')[0].replace(/^\d+\.\s*/, '').trim();
+  return { icon: "fa-briefcase-medical", label: clean || raw };
+}
 
 // Render Category Pills with Mouse-Wheel Horizontal Scroll
 function renderTemplateCategoryPills() {
@@ -3983,7 +4167,10 @@ function renderTemplateCategoryPills() {
   const allPill = document.createElement('button');
   allPill.type = 'button';
   allPill.className = `cat-pill ${activeTemplateCat === 'all' ? 'active' : ''}`;
-  allPill.innerHTML = `<i class="fa-solid fa-layer-group"></i> ทั้งหมด (${allTemplates.length})`;
+  const allIcon = document.createElement('i');
+  allIcon.className = 'fa-solid fa-layer-group';
+  allPill.appendChild(allIcon);
+  allPill.appendChild(document.createTextNode(` ทั้งหมด (${allTemplates.length})`));
   allPill.addEventListener('click', () => {
     activeTemplateCat = 'all';
     updateCategoryPillsActiveState();
@@ -3996,9 +4183,11 @@ function renderTemplateCategoryPills() {
     pill.type = 'button';
     pill.className = `cat-pill ${activeTemplateCat === String(idx) ? 'active' : ''}`;
     
-    const friendly = friendlyCategoryNames[idx] || { icon: "fa-briefcase-medical", label: cat.category.split('(')[0].replace(/^\d+\.\s*/, '').trim() };
-
-    pill.innerHTML = `<i class="fa-solid ${friendly.icon}"></i> ${friendly.label} (${cat.items.length})`;
+    const friendly = getFriendlyCategoryMeta(cat.category);
+    const iconEl = document.createElement('i');
+    iconEl.className = `fa-solid ${friendly.icon}`;
+    pill.appendChild(iconEl);
+    pill.appendChild(document.createTextNode(` ${friendly.label} (${cat.items ? cat.items.length : 0})`));
     pill.addEventListener('click', () => {
       activeTemplateCat = String(idx);
       updateCategoryPillsActiveState();
@@ -4074,7 +4263,7 @@ function renderTemplatesList() {
     }
 
     // Clean Category label
-    const friendly = friendlyCategoryNames[item.catIndex];
+    const friendly = getFriendlyCategoryMeta(item.category);
     const catLabel = friendly ? friendly.label.split('(')[0].trim() : item.category.replace(/^\d+\.\s*/, '').split('(')[0].trim();
 
     card.innerHTML = `
@@ -4108,7 +4297,7 @@ function selectTemplate(item, activateMobileDetail = false) {
   if (previewShortcutTag) previewShortcutTag.textContent = item.shortcut;
   if (previewTitle) previewTitle.textContent = item.title;
   
-  const friendly = friendlyCategoryNames[item.catIndex];
+  const friendly = getFriendlyCategoryMeta(item.category);
   const catName = friendly ? friendly.label : item.category.replace(/^\d+\.\s*/, '');
   if (previewCategoryTag) previewCategoryTag.textContent = catName;
 
@@ -4643,15 +4832,18 @@ function initDocumentsSystem() {
     });
   }
 
-  // Unlock Admin (Secure SHA-256 hash comparison)
+  // Unlock Admin (Validates against actual Admin password_hash in Row 101 + Ward Master PIN fallback)
   async function tryUnlockAdmin() {
     const pass = (docsAdminPassword.value || '').trim();
     if (!pass) return;
 
     const hash = await sha256Hex(pass);
-    const targetHash = '9416a40b88fff19d0365e4c29fb2cd67fcd5022216708f1fa258b1513c56a41d';
+    const masterPinHash = '9416a40b88fff19d0365e4c29fb2cd67fcd5022216708f1fa258b1513c56a41d';
+    const matchesAdminUser = Array.isArray(usersCatalogCache) && usersCatalogCache.some(
+      u => u && u.role === 'admin' && u.is_active !== false && u.password_hash === hash
+    );
 
-    if (hash === targetHash) {
+    if (matchesAdminUser || hash === masterPinHash) {
       isDocsAdminUnlocked = true;
       docsAdminGate.style.display = 'none';
       docsUploadSection.style.display = 'block';
@@ -4954,22 +5146,8 @@ function initDocumentsSystem() {
 
         const jsonString = JSON.stringify(currentDocsCatalog);
 
-        // 1. Single atomic Supabase PATCH to bed_notes row 100
-        const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.100`, {
-          method: 'PATCH',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            content: jsonString,
-            updated_at: nowUtc,
-            updated_by: uploader
-          })
-        });
-
-        if (!patchRes.ok) throw new Error(`Supabase PATCH failed: ${patchRes.status}`);
+        // 1. Single atomic Supabase Upsert to bed_notes row 100
+        await saveDocsCatalogToCloud(jsonString, nowUtc, uploader);
 
         // 2. Audit log
         fetch(`${SUPABASE_URL}/rest/v1/bed_history`, {
@@ -5305,6 +5483,11 @@ function downloadDocument(doc) {
   }
 }
 
+async function saveDocsCatalogToCloud(jsonString, updatedAt, updatedBy) {
+  await upsertBedRow(100, jsonString, updatedAt, updatedBy || 'Admin');
+  docsVersion = null;
+}
+
 async function uploadNewDocument(file, title, category, uploader) {
   const base64Data = await readFileAsBase64(file);
   const nowUtc = new Date().toISOString();
@@ -5334,22 +5517,8 @@ async function uploadNewDocument(file, title, category, uploader) {
 
   const jsonString = JSON.stringify(currentDocsCatalog);
 
-  // 1. Save to Supabase row 100
-  const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.100`, {
-    method: 'PATCH',
-    headers: {
-      'apikey': SUPABASE_KEY,
-      'Authorization': `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      content: jsonString,
-      updated_at: nowUtc,
-      updated_by: uploader
-    })
-  });
-
-  if (!patchRes.ok) throw new Error(`Supabase PATCH failed: ${patchRes.status}`);
+  // 1. Save to Supabase row 100 via Upsert
+  await saveDocsCatalogToCloud(jsonString, nowUtc, uploader);
 
   // 2. Audit trail in bed_history
   fetch(`${SUPABASE_URL}/rest/v1/bed_history`, {
@@ -5382,6 +5551,7 @@ async function confirmDeleteDocument(doc) {
   const idx = currentDocsCatalog.documents.findIndex(d => d.id === doc.id);
   if (idx < 0) return;
 
+  const prevDocsSnapshot = currentDocsCatalog.documents.slice();
   currentDocsCatalog.documents.splice(idx, 1);
   if (currentDocsCatalog.documents.length === 0) {
     currentDocsCatalog.documents.push(DEFAULT_IO_DOC);
@@ -5391,23 +5561,13 @@ async function confirmDeleteDocument(doc) {
   const jsonString = JSON.stringify(currentDocsCatalog);
 
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.100`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        content: jsonString,
-        updated_at: nowUtc,
-        updated_by: 'Admin'
-      })
-    });
+    await saveDocsCatalogToCloud(jsonString, nowUtc, 'Admin');
     try { localStorage.setItem('ward_docs_catalog', jsonString); } catch {}
     renderDocumentsList();
     showToast(`🗑️ ลบเอกสาร [${doc.title || doc.filename}] เรียบร้อยแล้ว`, 'info');
   } catch (err) {
+    currentDocsCatalog.documents = prevDocsSnapshot;
+    renderDocumentsList();
     showToast('❌ ไม่สามารถลบเอกสารได้ กรุณาลองใหม่อีกครั้ง', 'error');
   }
 }
@@ -5480,7 +5640,16 @@ async function saveEditedDocument() {
     btnSave.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
   }
 
-  const oldTitle = currentlyEditingDoc.title;
+  const prevSnapshot = {
+    order: currentlyEditingDoc.order,
+    seq: currentlyEditingDoc.seq,
+    doc_version: currentlyEditingDoc.doc_version,
+    version: currentlyEditingDoc.version,
+    title: currentlyEditingDoc.title,
+    category: currentlyEditingDoc.category,
+    updated_at: currentlyEditingDoc.updated_at
+  };
+
   currentlyEditingDoc.order = !isNaN(newOrder) && newOrder > 0 ? newOrder : (currentlyEditingDoc.order || 1);
   currentlyEditingDoc.seq = currentlyEditingDoc.order;
   currentlyEditingDoc.doc_version = newVersion;
@@ -5497,24 +5666,17 @@ async function saveEditedDocument() {
   const jsonString = JSON.stringify(currentDocsCatalog);
 
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/bed_notes?bed_number=eq.100`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        content: jsonString,
-        updated_at: currentlyEditingDoc.updated_at,
-        updated_by: 'Admin'
-      })
-    });
+    await saveDocsCatalogToCloud(jsonString, currentlyEditingDoc.updated_at, 'Admin');
     try { localStorage.setItem('ward_docs_catalog', jsonString); } catch {}
     closeEditDocModal();
     renderDocumentsList();
     showToast(`✏️ บันทึกการแก้ไข [${newTitle}] เรียบร้อยแล้ว`, 'success');
   } catch (err) {
+    Object.assign(currentlyEditingDoc, prevSnapshot);
+    currentDocsCatalog.documents.sort((a, b) => {
+      const diff = (a.order || 0) - (b.order || 0);
+      return diff !== 0 ? diff : (a.title || '').localeCompare(b.title || '');
+    });
     showToast('❌ บันทึกการแก้ไขล้มเหลว กรุณาลองใหม่อีกครั้ง', 'error');
   } finally {
     if (btnSave) {
@@ -5537,12 +5699,65 @@ function readFileAsBase64(file) {
   });
 }
 
+// Pure-JS FIPS 180-4 SHA-256 fallback for non-HTTPS origins (LAN HTTP / file://)
+function sha256FallbackHex(str) {
+  const bytes = new TextEncoder().encode(str);
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+  let H0 = 0x6a09e667, H1 = 0xbb67ae85, H2 = 0x3c6ef372, H3 = 0xa54ff53a;
+  let H4 = 0x510e527f, H5 = 0x9b05688c, H6 = 0x1f83d9ab, H7 = 0x5be0cd19;
+
+  const bitLen = bytes.length * 8;
+  const paddedLen = (((bytes.length + 9) + 63) & ~63);
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  const W = new Uint32Array(64);
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) W[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((W[i - 15] >>> 7) | (W[i - 15] << 25)) ^ ((W[i - 15] >>> 18) | (W[i - 15] << 14)) ^ (W[i - 15] >>> 3);
+      const s1 = ((W[i - 2] >>> 17) | (W[i - 2] << 15)) ^ ((W[i - 2] >>> 19) | (W[i - 2] << 13)) ^ (W[i - 2] >>> 10);
+      W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+    }
+    let a = H0, b = H1, c = H2, d = H3, e = H4, f = H5, g = H6, h = H7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ ((~e) & g);
+      const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    H0 = (H0 + a) >>> 0; H1 = (H1 + b) >>> 0; H2 = (H2 + c) >>> 0; H3 = (H3 + d) >>> 0;
+    H4 = (H4 + e) >>> 0; H5 = (H5 + f) >>> 0; H6 = (H6 + g) >>> 0; H7 = (H7 + h) >>> 0;
+  }
+  return [H0, H1, H2, H3, H4, H5, H6, H7].map(v => v.toString(16).padStart(8, '0')).join('');
+}
+
 async function sha256Hex(str) {
   try {
-    const buf = new TextEncoder().encode(str);
-    const hash = await crypto.subtle.digest('SHA-256', buf);
-    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+      const buf = new TextEncoder().encode(str);
+      const hash = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
   } catch (e) {
-    return '';
+    // Fall through to pure-JS SHA-256 fallback
   }
+  return sha256FallbackHex(String(str ?? ''));
 }

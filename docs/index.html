@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Ward Bed Notes - ระบบบันทึกข้อมูลผู้ป่วยรายเตียง (Cloud Portal)</title>
-  <meta name="description" content="ระบบบันทึกและติดตามข้อมูลผู้ป่วยรายเตียง 1-30 หอผู้ป่วย เชื่อมต่อแบบเรียลไทม์ผ่าน Supabase Cloud รองรับการใช้งานทั้งบนมือถือ แท็บเล็ต และคอมพิวเตอร์">
+  <meta name="description" content="ระบบบันทึกและติดตามข้อมูลผู้ป่วยรายเตียง 1-60 หอผู้ป่วย เชื่อมต่อแบบเรียลไทม์ผ่าน Supabase Cloud รองรับการใช้งานทั้งบนมือถือ แท็บเล็ต และคอมพิวเตอร์">
   <meta name="theme-color" content="#0d9488">
   
   <!-- Google Fonts: Prompt & Outfit -->
@@ -15,7 +15,7 @@
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="style.css?v=2.1.0">
+  <link rel="stylesheet" href="style.css?v=2.2.0">
 </head>
 <body>
   <!-- Top Navigation Bar -->
@@ -27,7 +27,7 @@
         </div>
         <div class="brand-text">
           <h1 class="brand-title">Ward Bed Notes</h1>
-          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal)</span>
+          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal v2.2.0)</span>
         </div>
       </div>
 
@@ -95,7 +95,7 @@
           <i class="fa-solid fa-book-medical"></i>
           <span class="nav-btn-text">คลังเทมเพลต (DAR)</span>
         </button>
-        <button class="nav-templates-btn nav-nicnoc-btn" id="openNicNocModalBtn" onclick="openNicNocModal()" title="เปิดระบบแผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC">
+        <button class="nav-templates-btn nav-nicnoc-btn" id="openNicNocModalBtn" title="เปิดระบบแผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC">
           <i class="fa-solid fa-stethoscope"></i>
           <span class="nav-btn-text">แผนการพยาบาล NIC/NOC</span>
         </button>
@@ -205,7 +205,7 @@
       <span><i class="fa-solid fa-hand-pointer"></i> <strong>เทคนิคลัด:</strong> สามารถ <strong>คลิกลากเตียง</strong> ไปวางทับเตียงอื่นเพื่อ <strong>"สลับเตียง / ย้ายเตียง"</strong> ได้ทันที</span>
     </div>
 
-    <!-- Live Bed Cards Grid (Beds 1-30) -->
+    <!-- Live Bed Cards Grid (Dynamic 1-60 Beds) -->
     <section class="beds-grid" id="bedsGrid">
       <div class="grid-loading" id="gridLoading">
         <div class="spinner"></div>
@@ -229,9 +229,9 @@
         <!-- Quick Templates Bar -->
         <div class="quick-templates-bar">
           <button type="button" class="btn-picker-trigger" id="btnOpenTemplatePicker" title="เปิดคลังเลือกข้อวินิจฉัยและกิจกรรมการพยาบาล">
-            <i class="fa-solid fa-book-medical"></i> เลือกข้อวินิจฉัย/DAR (121 เทมเพลต)
+            <i class="fa-solid fa-book-medical"></i> เลือกข้อวินิจฉัย/DAR (142 เทมเพลต)
           </button>
-          <button type="button" class="btn-picker-trigger" id="btnOpenNicNocPicker" onclick="openNicNocModal(typeof activeBedNumber !== 'undefined' ? activeBedNumber : 1)" style="background: rgba(79, 70, 229, 0.12); color: #4338ca; border-color: rgba(79, 70, 229, 0.3);" title="เปิดระบบแผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC">
+          <button type="button" class="btn-picker-trigger" id="btnOpenNicNocPicker" style="background: rgba(79, 70, 229, 0.12); color: #4338ca; border-color: rgba(79, 70, 229, 0.3);" title="เปิดระบบแผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC">
             <i class="fa-solid fa-stethoscope"></i> แผนการพยาบาล NIC/NOC
           </button>
           <span class="quick-divider">|</span>
@@ -518,7 +518,7 @@
           <div class="modal-bed-badge nicnoc-header-badge"><i class="fa-solid fa-stethoscope"></i> NIC/NOC</div>
           <div class="modal-title-row">
             <h2 class="modal-title">ระบบแผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC</h2>
-            <span class="template-count-badge" id="nicNocCountBadge">22 ข้อวินิจฉัย</span>
+            <span class="template-count-badge" id="nicNocCountBadge">34 ข้อวินิจฉัย</span>
           </div>
         </div>
         <button class="modal-close-btn" id="nicNocModalCloseBtn" aria-label="Close NIC/NOC modal"><i class="fa-solid fa-xmark"></i></button>
@@ -1198,7 +1198,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Application Logic -->
-  <script src="app.js?v=2.1.0"></script>
-  <script src="nic_noc.js?v=2.1.0"></script>
+  <script src="app.js?v=2.2.0"></script>
+  <script src="nic_noc.js?v=2.2.0"></script>
 </body>
 </html>

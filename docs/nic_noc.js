@@ -1,6 +1,6 @@
 // ==========================================================================
 // Medical Text Expander - International Standard NANDA-I, NIC, NOC Module
-// Version: 1.9.6
+// Version: 2.2.0 (34 NANDA-I Diagnoses)
 // ==========================================================================
 
 const NIC_NOC_CATALOG = [
@@ -398,6 +398,219 @@ const NIC_NOC_CATALOG = [
       { text: "สังเกตและบันทึกอาการข้างเคียงทางรังสี (คลื่นไส้ อาเจียน อ่อนเพลีย) จัดท่าศีรษะสูงป้องกันการสำลัก ดูแลให้ยาแก้อาเจียน (Antiemetic) ตามแผนการรักษา และให้ผู้ป่วยนอนหลับพักผ่อนอย่างเพียงพอ", shift: "night", checked: true }
     ],
     response: "ประเมินผลลัพธ์ (NOC Evaluation): ผู้ป่วยไม่มีอาการแพ้สารทึบแสง ไม่มีผื่นหรือหายใจขัด สัญญาณชีพคงที่ ปัสสาวะออกดีต่อเนื่อง > 60 mL/hr สีเหลืองใส ตำแหน่งที่ฉีดสารทึบแสงปกติ ไม่บวม ไม่มีการรั่วซึม แขนขาอุ่นดี รับประทานน้ำและอาหารได้"
+  },
+  // ==========================================================================
+  // NEW v2.2.0: เวชศาสตร์ฟื้นฟู (Rehabilitation Medicine Nursing) — 4 Plans
+  // ==========================================================================
+  {
+    code: "00103",
+    name: "การกลืนบกพร่องและเสี่ยงต่อการสำลัก (Impaired Swallowing / Dysphagia Rehab)",
+    domain: "2. Nutrition (ภาวะโภชนาการและสารน้ำ)",
+    category: "เวชศาสตร์ฟื้นฟู",
+    relatedTo: "ความบกพร่องของระบบประสาทควบคุมการกลืนหลังโรคหลอดเลือดสมอง (Stroke), บาดเจ็บศีรษะ/ไขสันหลัง, กล้ามเนื้อคออ่อนแรง หรือหลังถอดท่อช่วยหายใจ",
+    subjective: "ผู้ป่วยและญาติบอกว่ากลืนน้ำหรืออาหารลำบาก มีอาการไอหรือสำลักเวลาดื่มน้ำ รู้สึกเหมือนมีอาหารติดค้างในลำคอ",
+    objective: "มีน้ำลายไหลมุมปาก เสียงแหบพร่าหรือเสียงเหมือนมีน้ำในคอ (Wet/gurgly voice) หลังกลืน, Gag reflex ลดลง, ผลการคัดกรองการกลืน (Water Swallow Test) ผิดปกติ",
+    goal: "สถานะการกลืนและการป้องกันการสำลัก (Swallowing Status: NOC 1010 / Aspiration Prevention: NOC 1918) - ผู้ป่วยกลืนอาหารดัดแปลงและน้ำข้นได้ปลอดภัย ไม่มีอาการไอ สำลัก หรือเสียงเครือหลังกลืน, SpO2 ≥ 95%, ไม่เกิดปอดอักเสบจากการสำลัก (Aspiration pneumonia)",
+    interventions: [
+      { text: "ประเมินความพร้อมของระดับความรู้สึกตัวและคัดกรองการกลืนข้างเตียง (Bedside Swallow Screening) ก่อนเริ่มให้อาหาร/น้ำทางปาก ปรับเนื้ออาหารและระดับความหนืดของของเหลวตามเกณฑ์ IDDSI / สารเพิ่มความหนืด (Thickener) และสอนเทคนิคก้มคางชิดอกขณะกลืน (Chin tuck)", shift: "morning", checked: true },
+      { text: "จัดท่านั่งตัวตรง 90 องศา ขณะรับประทานอาหารและคงท่านั่งตรงต่อเนื่องหลังรับประทานอาหารอย่างน้อย 30-45 นาที ป้อนอาหารคำเล็กช้าๆ ตรวจดูเศษอาหารค้างในกระพุ้งแก้ม (Pocketing) และทำความสะอาดช่องปาก (Oral care) ทุกครั้งหลังมื้ออาหาร", shift: "all", checked: true },
+      { text: "ประสานงานร่วมกับนักแก้ไขการพูด (Speech Therapist) และนักกิจกรรมบำบัด (OT) เพื่อฝึกบริหารกล้ามเนื้อช่องปากและลำคอ (Oral motor & swallowing exercises) และสอนญาติวิธีป้อนอาหารอย่างปลอดภัย", shift: "afternoon", checked: true },
+      { text: "จัดท่านอนศีรษะสูงอย่างน้อย 30 องศาตลอดคืน เฝ้าระวังอาการแสดงของภาวะสำลักเงียบ (Silent aspiration) ได้แก่ ไอตอนกลางคืน หอบเหนื่อย SpO2 ลดลง ฟังปอดมีเสียงผิดปกติ หรือมีไข้", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): ผู้ป่วยสามารถกลืนอาหารปั่นข้นและน้ำผสม Thickener ตามเกณฑ์ IDDSI ได้ปลอดภัย ไม่มีอาการไอ สำลัก หรือเสียงเครือหลังกลืน ช่องปากสะอาด SpO2 98% room air ไม่มีไข้"
+  },
+  {
+    code: "00009",
+    name: "ภาวะระบบประสาทอัตโนมัติทำงานผิดปกติและการฟื้นฟูผู้ป่วยบาดเจ็บไขสันหลัง (Autonomic Dysreflexia & SCI Rehabilitation)",
+    domain: "9. Coping/Stress Tolerance (การเผชิญความเครียด)",
+    category: "เวชศาสตร์ฟื้นฟู",
+    relatedTo: "การบาดเจ็บไขสันหลังระดับ T6 ขึ้นไป ทำให้เกิดการกระตุ้นระบบประสาทซิมพาเทติกผิดปกติจากภาวะกระเพาะปัสสาวะเต็ม (Bladder distension), อุจจาระอัดแน่น (Fecal impaction) หรือแรงกดทับผิวหนัง รวมถึงข้อจำกัดการเคลื่อนไหวและการขับถ่าย",
+    subjective: "ผู้ป่วยบ่นปวดศีรษะตุ้บๆ รุนแรง คัดจมูก หน้าแดง เหงื่อออกมากเหนือระดับรอยโรค กังวลเรื่องการเคลื่อนย้ายตัวและการฝึกขับถ่าย",
+    objective: "ผู้ป่วยบาดเจ็บไขสันหลังระดับ T6 หรือสูงกว่า, ความดันโลหิตพุ่งสูงผิดปกติ (> 20-40 mmHg จากค่าพื้นฐาน), หัวใจเต้นช้า (Bradycardia), ขนลุกและหน้าแดงเหนือระดับรอยโรค, คลำพบกระเพาะปัสสาวะโป่งตึง",
+    goal: "สถานะระบบประสาทและการเคลื่อนไหว (Neurological Status: NOC 0909 / Mobility: NOC 0208) - ความดันโลหิตอยู่ในเกณฑ์ปกติ ไม่เกิดภาวะ Autonomic Dysreflexia รุนแรง, ขับถ่ายปัสสาวะและอุจจาระได้ตามโปรแกรมฟื้นฟู, เคลื่อนย้ายตัวและลดแรงกดทับได้อย่างปลอดภัย",
+    interventions: [
+      { text: "เฝ้าระวังอาการเตือนของภาวะ Autonomic Dysreflexia (ความดันโลหิตสูงเฉียบพลัน ปวดศีรษะรุนแรง เหงื่อออก หน้าแดง ชีพจรช้า) หากพบให้จัดท่านั่งศีรษะสูง 90 องศา คลายเสื้อผ้าที่รัดแน่น ตรวจหาและแก้ไขสิ่งกระตุ้นทันที (ตรวจสายสวนปัสสาวะหักพับ/สวนปัสสาวะทิ้ง, ตรวจอุจจาระอัดแน่น) และติดตาม BP ทุก 2-5 นาที พร้อมดูแลโปรแกรมสวนปัสสาวะเป็นเวลา (CIC) และโปรแกรมฝึกขับถ่ายลำไส้ (Scheduled Bowel Program)", shift: "all", checked: true },
+      { text: "ฝึกการเคลื่อนย้ายตัวจากเตียงสู่รถเข็น (Transfer training) กระตุ้นการดันตัวลดแรงกดทับบริเวณก้นทุก 15-30 นาทีขณะนั่งรถเข็น (Pressure-relief push-ups) และฝึกการช่วยไอขับเสมหะ (Assisted quad cough)", shift: "morning", checked: true },
+      { text: "ทำกายภาพบำบัดขยับข้อต่อ (ROM exercises) ทุกข้อเพื่อป้องกันข้อติดแข็ง ดูแลการใส่อุปกรณ์พยุงข้อ/เฝือกอ่อน (Splint) อย่างถูกวิธีและประสานทีมเวชศาสตร์ฟื้นฟูอย่างต่อเนื่อง", shift: "afternoon", checked: true },
+      { text: "พลิกตะแคงตัวเปลี่ยนท่าอย่างน้อยทุก 2 ชั่วโมง ตรวจประเมินสภาพผิวหนังบริเวณก้นกบ สะโพก และส้นเท้าทุกเวร ตรวจสอบผ้าปูที่นอนไม่ให้ยับย่นหรือมีสิ่งแปลกปลอมกดทับ", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): สัญญาณชีพคงที่ ไม่มีอาการปวดศีรษะหรือภาวะ Autonomic Dysreflexia ขับถ่ายปัสสาวะตามรอบ CIC และขับถ่ายอุจจาระได้ตามโปรแกรม ผิวหนังบริเวณปุ่มกระดูกปกติ ไม่มีรอยแดงหรือแผลกดทับ"
+  },
+  {
+    code: "00108",
+    name: "พร่องความสามารถในการดูแลตนเองและภาวะถดถอยของร่างกาย (Self-Care Deficit & Cardiopulmonary/Deconditioning Rehab)",
+    domain: "4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+    category: "เวชศาสตร์ฟื้นฟู",
+    relatedTo: "ภาวะถดถอยของร่างกายจากการนอนโรงพยาบาลนาน (Hospital deconditioning), สมรรถภาพหัวใจและปอดลดลง, กล้ามเนื้ออ่อนแรง และความเหนื่อยล้า",
+    subjective: "ผู้ป่วยบอกรู้สึกอ่อนเพลีย เหนื่อยง่ายเวลาลุกเดินหรือทำกิจวัตรประจำวัน เช่น อาบน้ำ แต่งตัว ต้องให้คนช่วย",
+    objective: "มีข้อจำกัดในการปฏิบัติกิจวัตรประจำวัน (Barthel ADL Index ลดลง), หายใจเหนื่อยเมื่อออกแรงเล็กน้อย (Borg RPE > 13), HR เพิ่มขึ้น > 20 bpm หรือ SpO2 ลดลงขณะเคลื่อนไหว",
+    goal: "ความสามารถในการดูแลตนเองและความทนทานต่อกิจกรรม (Self-Care: ADL: NOC 0300 / Activity Tolerance: NOC 0005) - ผู้ป่วยสามารถทำกิจวัตรประจำวันและเดินฟื้นฟูได้เพิ่มขึ้นตามลำดับโดยสัญญาณชีพคงที่ SpO2 ≥ 94% และ Borg RPE ≤ 13, ไม่เกิดอุบัติเหตุหกล้ม",
+    interventions: [
+      { text: "จัดโปรแกรมฝึกทำกิจวัตรประจำวันและลุกเดินแบบค่อยเป็นค่อยไป (Graded ADL & Ambulation) ร่วมกับทีมกายภาพบำบัด/กิจกรรมบำบัด (PT/OT) โดยประเมินระดับความเหนื่อย (Borg RPE), อัตราการเต้นของหัวใจ (HR), ความดันโลหิต และ SpO2 ก่อน-ระหว่าง-หลังกิจกรรม", shift: "morning", checked: true },
+      { text: "สอนเทคนิคการอนุรักษ์พลังงาน (Energy conservation), การแบ่งช่วงพักระหว่างทำกิจกรรม, การฝึกหายใจเพื่อลดเหนื่อย (Pursed-lip & Diaphragmatic breathing) และจัดหาอุปกรณ์ช่วยทำกิจวัตรประจำวัน (Adaptive aids)", shift: "afternoon", checked: true },
+      { text: "ปฏิบัติตามมาตรการป้องกันการพลัดตกหกล้มอย่างเคร่งครัด สวมรองเท้ากันลื่น ใช้อุปกรณ์ช่วยเดิน (Walker/Cane) ที่เหมาะสม และประคองช่วยอย่างใกล้ชิดขณะเปลี่ยนอิริยาบถเพื่อป้องกันภาวะความดันตกขณะเปลี่ยนท่า", shift: "all", checked: true },
+      { text: "จัดสมดุลช่วงเวลาพักผ่อนและส่งเสริมการนอนหลับที่มีคุณภาพในเวลากลางคืน เพื่อให้ร่างกายฟื้นฟูพลังงานพร้อมสำหรับการฝึกฟื้นฟูในวันถัดไป", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): ผู้ป่วยสามารถร่วมฝึก ADL และลุกเดินระยะสั้นได้ด้วย Walker สัญญาณชีพตอบสนองปกติ SpO2 97%, Borg RPE 11 (ไม่เหนื่อยเกินเกณฑ์) ไม่มีอาการหน้ามืดหรือหกล้ม"
+  },
+  {
+    code: "00040",
+    name: "เสี่ยงต่อกลุ่มอาการจากการไม่ใช้งาน กล้ามเนื้อเกร็งและข้อติดแข็ง (Risk for Disuse Syndrome: Spasticity & Contracture Prevention)",
+    domain: "4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+    category: "เวชศาสตร์ฟื้นฟู",
+    relatedTo: "ภาวะกล้ามเนื้อหดเกร็ง (Spasticity) จากพยาธิสภาพของระบบประสาทส่วนกลาง (Stroke/SCI/TBI), การนอนนิ่งเป็นเวลานาน และขาดการเคลื่อนไหวข้อต่ออย่างเหมาะสม",
+    subjective: "ผู้ป่วยและญาติบอกว่าแขนขามีอาการเกร็งแข็ง เหยียดออกยาก ปวดตึงเวลาขยับข้อต่อ",
+    objective: "ประเมินภาวะเกร็ง Modified Ashworth Scale (MAS) ≥ 1+, พบแนวโน้มข้อมือ/ข้อศอกงอเกร็ง หรือปลายเท้าตก (Plantar flexion contracture), สวมอุปกรณ์พยุงข้อ (AFO / Resting hand splint)",
+    goal: "การป้องกันภาวะแทรกซ้อนจากการไม่เคลื่อนไหวและการเคลื่อนไหวของข้อต่อ (Immobility Consequences: NOC 0204 / Joint Movement: NOC 0206) - ระดับความเกร็งลดลงหรือคงที่ ไม่เกิดข้อติดแข็ง (Contracture) ผิวหนังใต้เฝือก/อุปกรณ์พยุงไม่มีรอยกดทับ",
+    interventions: [
+      { text: "ประเมินระดับความเกร็งของกล้ามเนื้อ (Modified Ashworth Scale: MAS) และองศาการเคลื่อนไหวข้อต่อทุกเวร ทำการยืดเหยียดกล้ามเนื้ออย่างช้าๆ และค้างไว้ (Slow sustained stretching) 20-30 วินาที และตรวจผิวหนังใต้เฝือก AFO / Resting splint ทุก 2-4 ชั่วโมงเพื่อป้องกันแผลกดทับ", shift: "all", checked: true },
+      { text: "บริหารข้อต่อแบบ Passive / Active-assistive ROM อย่างนุ่มนวลครบทุกข้อต่อ และดูแลให้ยาคลายกล้ามเนื้อเกร็ง (เช่น Baclofen / Tizanidine) ตามแผนการรักษาในเวลาที่เหมาะสมก่อนเริ่มกายภาพบำบัด พร้อมเฝ้าระวังอาการง่วงซึมหรืออ่อนแรง", shift: "morning", checked: true },
+      { text: "จัดท่านอนต้านแนวการเกร็ง (Anti-spasticity / Functional positioning) หรือจัดท่านอนคว่ำตามข้อบ่งชี้ เพื่อยืดเหยียดข้อสะโพกและข้อเข่า ลดการหดรั้งของเส้นเอ็น", shift: "afternoon", checked: true },
+      { text: "จัดวางหมอนรองรับเพื่อลดแรงกดทับบริเวณส้นเท้าและข้อศอก (Heel/elbow offload) และสวม Resting splint ในเวลากลางคืนตามแผนการฟื้นฟูเพื่อคงแนวข้อต่อให้ปกติ", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): ภาวะเกร็งลดลงหลังยืดเหยียดและได้รับยา ข้อต่อขยับได้ตามองศาเดิมไม่เกิดข้อติดแข็ง ผิวหนังบริเวณที่สวม AFO และ Resting splint ปกติ ไม่มีรอยแดงหรือแผลกดทับ"
+  },
+  // ==========================================================================
+  // NEW v2.2.0: การล้างไตและโรคไต (Dialysis & Renal Nursing) — 4 Plans
+  // ==========================================================================
+  {
+    code: "00204",
+    name: "การไหลเวียนเลือดส่วนปลายไม่มีประสิทธิภาพและการดูแลเส้นฟอกเลือด (Ineffective Peripheral Tissue Perfusion: Dialysis Vascular Access AVF/AVG/DLC)",
+    domain: "4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+    category: "การล้างไตและโรคไต",
+    relatedTo: "การผ่าตัดสร้างเส้นฟอกเลือด (AVF/AVG), การคาสายสวนหลอดเลือดดำส่วนกลางฟอกเลือด (DLC/Permcath), การตีบตันของหลอดเลือด (Thrombosis), ภาวะเลือดไปเลี้ยงปลายมือลดลง (Steal syndrome) หรือการติดเชื้อที่ตำแหน่งสายสวน",
+    subjective: "ผู้ป่วยบอกมีอาการชาหรือเย็นที่ปลายนิ้วมือข้างที่ทำเส้นฟอกเลือด หรือรู้สึกตึงปวด/มีเลือดซึมบริเวณแผลเจาะเข็มฟอกเลือด",
+    objective: "มี AVF/AVG ที่แขนซ้าย/ขวา หรือคาสาย DLC/Permcath บริเวณคอ/หน้าอก, ตรวจคลำ Thrill และฟังเสียง Bruit, มีผ้าก๊อซกดห้ามเลือดหลังฟอกเลือด",
+    goal: "การไหลเวียนเลือดส่วนปลายและป้องกันการติดเชื้อ (Tissue Perfusion: Peripheral: NOC 0407 / Infection Severity: NOC 0703) - เส้นฟอกเลือด AVF/AVG ทำงานได้ดี คลำพบ Thrill ชัดเจนและได้ยินเสียง Bruit สม่ำเสมอ, ปลายมืออุ่นสีชมพูไม่เกิด Steal syndrome, แผลสาย DLC แห้งสะอาดไม่มีเลือดซึมหรือติดเชื้อ",
+    interventions: [
+      { text: "คลำตรวจแรงสั่นสะเทือน (Thrill) และฟังเสียงไหลเวียนเลือด (Bruit) ของ AVF/AVG ทุกเวร ปฏิบัติตามป้ายห้ามวัดความดัน ห้ามเจาะเลือด และห้ามเปิดเส้นน้ำเกลือแขนข้างที่มีเส้นฟอกเลือด (No BP / No IV / No Lab) อย่างเคร่งครัด พร้อมเฝ้าระวังอาการ Steal syndrome (มือซีด เย็น ชา ปวด) เลือดออก และตรวจผ้าปิดแผลสาย DLC/Permcath ให้แห้งสนิทปราศจากเชื้อ", shift: "all", checked: true },
+      { text: "ตรวจประเมินความพร้อมของเส้นฟอกเลือด/สายสวนก่อนส่งฟอกเลือด (Pre-HD access check) ไม่พบรอยบวม แดง หนอง หรือโป่งพองผิดปกติ (Aneurysm) และติดตามผลแล็บก่อนฟอกเลือดตามแผนการรักษา", shift: "morning", checked: true },
+      { text: "ดูแลการกดห้ามเลือดหลังถอดเข็มฟอกเลือด (Post-HD hemostasis) ด้วยแรงกดที่พอเหมาะไม่รัดแน่นจนอุดกั้นการไหลเวียน ตรวจซ้ำว่ามี Thrill หลังกดหยุดเลือด และสอนผู้ป่วยคลำเช็ก Thrill ด้วยตนเองทุกวัน", shift: "afternoon", checked: true },
+      { text: "จัดท่านอนป้องกันการนอนทับหรือพับงอแขนข้างที่มีเส้นฟอกเลือดในเวลากลางคืน และตรวจสังเกตภาวะเลือดซึมซ้ำ (Delayed oozing) บริเวณรอยเข็มหรือแผลสายสวน", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): คลำ Thrill ชัดเจนและฟังได้ยินเสียง Bruit สม่ำเสมอตลอดแนวเส้น AVF/AVG ปลายมืออุ่นสีชมพูไม่ชา ไม่มีเลือดซึมหลังห้ามเลือด แผลสาย DLC แห้งสะอาด ไม่มีอาการปวดบวมแดงร้อน"
+  },
+  {
+    code: "00200",
+    name: "เสี่ยงต่อความดันโลหิตต่ำและภาวะแทรกซ้อนจากการฟอกเลือด (Risk for Decreased Cardiac Tissue Perfusion: IDH & Dialysis Disequilibrium Syndrome)",
+    domain: "4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+    category: "การล้างไตและโรคไต",
+    relatedTo: "การดึงน้ำออกจากหลอดเลือดในปริมาณมากและรวดเร็วระหว่างฟอกเลือด (High ultrafiltration rate), การได้รับยาลดความดันโลหิตก่อนฟอกเลือด และการลดลงของระดับยูเรียในเลือดอย่างรวดเร็ว (Dialysis Disequilibrium Syndrome: DDS)",
+    subjective: "ผู้ป่วยบ่นเวียนศีรษะ หน้ามืด ใจสั่น เป็นตะคริวที่น่อง หรือมีอาการปวดศีรษะ คลื่นไส้ อ่อนเพลียมากหลังฟอกเลือด",
+    objective: "หลังฟอกเลือดด้วยเครื่องไตเทียม, SBP ลดลง ≥ 20 mmHg หรือ MAP ลดลง ≥ 10 mmHg (Intradialytic/Post-HD Hypotension), เหงื่อซึม ตัวเย็น หรือมีอาการกระสับกระส่าย สับสนหลังฟอกเลือดครั้งแรกๆ",
+    goal: "สถานะการไหลเวียนโลหิตและสมดุลสารน้ำ (Circulation Status: NOC 0401 / Fluid Balance: NOC 0601) - สัญญาณชีพคงที่ BP อยู่ในเกณฑ์ปกติ ไม่มีอาการหน้ามืด เป็นตะคริว หรือภาวะ Dialysis Disequilibrium Syndrome (ปวดศีรษะรุนแรง สับสน ชัก)",
+    interventions: [
+      { text: "ประเมินและชั่งน้ำหนักตัวก่อนฟอกเลือดเปรียบเทียบกับน้ำหนักแห้ง (Dry weight / Interdialytic weight gain) และตรวจสอบคำสั่งแพทย์เรื่องการงดยาลดความดันโลหิตก่อนฟอกเลือด (Hold antihypertensive medications pre-HD)", shift: "morning", checked: true },
+      { text: "ติดตามสัญญาณชีพและระดับความรู้สึกตัวทุก 15-30 นาทีในช่วงแรกหลังฟอกเลือด เฝ้าระวังภาวะความดันโลหิตต่ำ (IDH), ตะคริว และคัดกรองอาการภาวะ Dialysis Disequilibrium Syndrome (ปวดศีรษะ คลื่นไส้อาเจียน สับสน ซึม หรือชัก) รายงานแพทย์ทันทีหากพบผิดปกติ", shift: "all", checked: true },
+      { text: "ประเมินความดันโลหิตท่านอน-ท่านั่ง (Orthostatic BP) ก่อนให้ผู้ป่วยลุกเดินหลังฟอกเลือด หากความดันตกให้จัดท่านอนราบยกขาสูง (Modified Trendelenburg) และดูแลให้สารน้ำ 0.9% NSS ตามแผนการรักษา", shift: "afternoon", checked: true },
+      { text: "เฝ้าระวังภาวะเลือดออกล่าช้าจากฤทธิ์ยา Heparin ที่ใช้ระหว่างฟอกเลือด และบันทึกปริมาณสารน้ำเข้า-ออก (I/O) ในช่วงกลางคืนอย่างต่อเนื่อง", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): สัญญาณชีพหลังฟอกเลือดคงที่ BP 118/72 mmHg, PR 78 bpm, รู้สึกตัวดี ไม่มีอาการหน้ามืด ตะคริว ปวดศีรษะ หรือคลื่นไส้อาเจียน สามารถลุกนั่งได้ปลอดภัย"
+  },
+  {
+    code: "00266",
+    name: "เสี่ยงต่อการติดเชื้อในช่องท้องและแผลสายล้างไตทางช่องท้อง (Risk for Catheter/Peritoneal Site Infection: CAPD/APD & Peritonitis)",
+    domain: "11. Safety/Protection (ความปลอดภัย)",
+    category: "การล้างไตและโรคไต",
+    relatedTo: "การคาสายล้างไตทางช่องท้อง (Tenckhoff catheter), การเปลี่ยนถ่ายน้ำยาล้างไต (CAPD/APD exchange) ที่อาจปนเปื้อนเชื้อโรค หรือการอักเสบติดเชื้อที่รูเปิดสาย (Exit-site / Tunnel infection)",
+    subjective: "ผู้ป่วยบ่นปวดมวนท้อง มีอาการหนาวสั่น หรือรู้สึกเจ็บรอบแผลสายล้างไตทางช่องท้อง",
+    objective: "ผู้ป่วยล้างไตทางช่องท้องแบบ CAPD/APD, สังเกตลักษณะน้ำยาล้างไตที่ปล่อยออก (Effluent) ว่าขุ่นหรือมีลิ่ม Fibrin, ตรวจรอบ Exit-site พบหรือเฝ้าระวังอาการบวม แดง ร้อน หรือมีสารคัดหลั่ง, อุณหภูมิกายและสมดุล Ultrafiltration (UF)",
+    goal: "การควบคุมการติดเชื้อและความสมบูรณ์ของผิวหนัง (Infection Severity: NOC 0703 / Tissue Integrity: NOC 1101) - น้ำยาล้างไตที่ปล่อยออกใสปกติ ไม่มีอาการปวดท้องหรือไข้ ไม่เกิดเยื่อบุช่องท้องอักเสบ (Peritonitis), แผล Exit-site แห้งสะอาดดี สมดุลกำไรน้ำ (UF) เหมาะสม",
+    interventions: [
+      { text: "ปฏิบัติตามหลักปราศจากเชื้ออย่างเคร่งครัดขณะเปลี่ยนถ่ายน้ำยาล้างไตทางช่องท้อง (Aseptic CAPD exchange: ล้างมือ สวมหน้ากาก ปิดพัดลม) ตรวจสอบความใส/ขุ่น ลิ่ม Fibrin และบันทึกสมดุลกำไรน้ำ (UF) ทุกรอบ หากพบน้ำยาขุ่นหรือปวดท้อง/มีไข้ให้สงสัย Peritonitis เก็บน้ำยาส่งตรวจ Cell count/Culture และให้ยาปฏิชีวนะทางช่องท้อง (IP Antibiotics) ตามแผนการรักษาทันที", shift: "all", checked: true },
+      { text: "ทำแผลรูเปิดสายล้างไต (Exit-site care) ด้วยหลัก Sterile technique ทุกวัน ตรวจประเมินอาการบวม แดง กดเจ็บตามแนวอุโมงค์สาย (Tunnel) ทายาปฏิชีวนะเฉพาะที่ (Mupirocin / Gentamicin cream) ตามคำสั่งแพทย์ และยึดตรึงสายป้องกันการดึงรั้ง (Tube anchoring)", shift: "morning", checked: true },
+      { text: "ทบทวนและให้ผู้ป่วย/ผู้ดูแลสาธิตย้อนกลับ (Teach-back) ขั้นตอนการล้างมือ การเปลี่ยนถ่ายน้ำยา การสังเกตสีน้ำยา และอาการเตือนที่ต้องรีบมาโรงพยาบาล", shift: "afternoon", checked: true },
+      { text: "ตรวจสอบข้อต่อ Transfer set ปิดสนิทและสายเครื่องล้างไตอัตโนมัติ (APD cycler) ไม่หักพับงอหรือรั่วซึมขณะนอนหลับ พร้อมตรวจสอบการทำงานของเครื่องไม่ให้เกิดเสียงเตือนอุดตัน", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): น้ำยาล้างไตที่ปล่อยออกใสดีทุกรอบ ไม่มีลิ่ม Fibrin สมดุล UF เป็นบวกเหมาะสม ไม่มีอาการปวดท้องหรือไข้ แผล Exit-site แห้งสะอาด ยึดตรึงสายเรียบร้อย"
+  },
+  {
+    code: "00025",
+    name: "เสี่ยงต่อความไม่สมดุลของสารน้ำ เกลือแร่ และภาวะของเสียคั่ง (Risk for Imbalanced Fluid Volume: Uremic Complications & Hyperkalemia)",
+    domain: "2. Nutrition (ภาวะโภชนาการและสารน้ำ)",
+    category: "การล้างไตและโรคไต",
+    relatedTo: "การทำงานของไตลดลงอย่างรุนแรง (CKD stage 5 / ESRD / AKI), การขับน้ำ โพแทสเซียม ฟอสเฟต กรด และของเสียยูเรียออกจากร่างกายบกพร่อง",
+    subjective: "ผู้ป่วยบ่นอ่อนเพลีย เบื่ออาหาร คลื่นไส้ คันตามผิวหนัง หายใจเหนื่อยเวลานอนราบ หรือปัสสาวะออกน้อยลง",
+    objective: "ผลเลือด BUN/Cr สูง, K+ สูง (Hyperkalemia), HCO3- ต่ำ (Metabolic acidosis), PO4 สูง, มีอาการบวมกดบุ๋ม (Pitting edema), ฟังปอดมีเสียง Crepitation, คลื่นไฟฟ้าหัวใจอาจพบ Peaked T wave",
+    goal: "สมดุลสารน้ำ อิเล็กโทรไลต์ และกรด-ด่าง (Fluid Balance: NOC 0601 / Electrolyte & Acid/Base Balance: NOC 0606) - ระดับ K+ อยู่ในเกณฑ์ปลอดภัย (3.5-5.0 mEq/L) ไม่มีหัวใจเต้นผิดจังหวะ, สารน้ำสมดุลไม่เกิดน้ำท่วมปอด, ไม่มีภาวะ Uremic encephalopathy หรือเลือดออกผิดปกติ",
+    interventions: [
+      { text: "ชั่งน้ำหนักตัวทุกเช้าก่อนรับประทานอาหาร ติดตามผลตรวจทางห้องปฏิบัติการ (BUN, Cr, K+, Na+, HCO3-, Ca2+, PO4) และดูแลให้ผู้ป่วยได้รับอาหารโรคไตจำกัดโพแทสเซียม โซเดียม และฟอสฟอรัส (Renal low-K/Na/PO4 diet)", shift: "morning", checked: true },
+      { text: "บันทึกปริมาณสารน้ำเข้า-ออกอย่างเคร่งครัด (Strict I/O) และจำกัดปริมาณน้ำดื่มตามคำสั่งแพทย์ เฝ้าระวังภาวะแทรกซ้อนจากของเสียคั่ง (Uremic encephalopathy: ซึม สับสน มือสั่น Asterixis, Pericardial friction rub, เลือดออกง่าย) และติดตามคลื่นไฟฟ้าหัวใจ (EKG) เฝ้าระวังภาวะโพแทสเซียมสูง", shift: "all", checked: true },
+      { text: "ดูแลให้ยาตามแผนการรักษาอย่างถูกต้อง เช่น ยาจับฟอสเฟตพร้อมอาหาร (Phosphate binders), ยาขับโพแทสเซียม (Kalimate/Kayexalate) หรือ RI + 50% Glucose IV / Calcium gluconate IV กรณี Hyperkalemia พร้อมตรวจระดับน้ำตาลปลายนิ้วหลังให้ RI", shift: "afternoon", checked: true },
+      { text: "จัดท่านอนศีรษะสูง เฝ้าระวังอาการหอบเหนื่อยเวลานอนราบ (Orthopnea) และติดตาม SpO2 ช่วงกลางคืน พร้อมดูแลทาโลชั่นเพิ่มความชุ่มชื้นเพื่อบรรเทาอาการคันจากภาวะยูรีเมีย (Uremic pruritus)", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): ควบคุมสารน้ำเข้า-ออกได้ตามเป้าหมาย ไม่มีอาการหอบเหนื่อยหรือน้ำท่วมปอด EKG เป็น Normal sinus rhythm ไม่พบ Peaked T wave ผู้ป่วยรู้สติดี ไม่มีอาการสับสนหรือเลือดออกผิดปกติ"
+  },
+  // ==========================================================================
+  // NEW v2.2.0: วิกฤตและอายุรกรรม (Critical Care & Essential Medicine) — 4 Plans
+  // ==========================================================================
+  {
+    code: "00030",
+    name: "การแลกเปลี่ยนก๊าซบกพร่องจากลิ่มเลือดอุดกั้นในปอด / ภาวะหายใจล้มเหลว (Impaired Gas Exchange: Acute PE / Respiratory Failure)",
+    domain: "3. Elimination and Exchange (การขับถ่ายและการแลกเปลี่ยน)",
+    category: "วิกฤตและอายุรกรรม",
+    relatedTo: "การอุดกั้นของหลอดเลือดแดงปอดจากลิ่มเลือด (Pulmonary Embolism: PE), ความไม่สมดุลของการระบายอากาศและการไหลเวียนเลือด (V/Q mismatch) และแรงต้านหลอดเลือดปอดสูงขึ้นเฉียบพลัน",
+    subjective: "ผู้ป่วยบ่นหายใจหอบเหนื่อยเฉียบพลัน เจ็บแปล๊บหน้าอกเวลาหายใจเข้าลึก (Pleuritic chest pain) รู้สึกใจสั่นและกระสับกระส่าย",
+    objective: "หายใจเร็ว RR > 24 ครั้ง/นาที, SpO2 < 92% on room air, ชีพจรเร็ว (Tachycardia > 100 bpm), ผล ABG พบ Hypoxemia, D-dimer สูง / CTA chest พบ Pulmonary Embolism, ได้รับยาต้านการแข็งตัวของเลือด (Heparin / LMWH / NOAC)",
+    goal: "สถานะการหายใจ: การแลกเปลี่ยนก๊าซ (Respiratory Status: Gas Exchange: NOC 0402) - SpO2 ≥ 95%, อัตราการหายใจ 16-22 ครั้ง/นาที ไม่หอบเหนื่อย, สัญญาณชีพคงที่ ไม่เกิดภาวะช็อกหรือเลือดออกรุนแรงจากยาต้านการแข็งตัวของเลือด",
+    interventions: [
+      { text: "ติดตามความอิ่มตัวของออกซิเจน (Continuous SpO2), อัตราและลักษณะการหายใจ และอาการเจ็บหน้าอกอย่างใกล้ชิด ดูแลให้ได้รับออกซิเจนบำบัดตามแผนการรักษา จัดท่านอนศีรษะสูง 45 องศา และเฝ้าระวังภาวะเลือดออกจากการได้รับยาต้านการแข็งตัวของเลือด/ละลายลิ่มเลือด (เลือดออกตามไรฟัน จ้ำเลือด ถ่ายดำ ปัสสาวะเป็นเลือด อาการทางระบบประสาท)", shift: "all", checked: true },
+      { text: "ติดตามผลตรวจ ABG, D-dimer, Troponin, aPTT/INR และ CBC ตามแผนการรักษา ประเมินอาการแสดงของภาวะหัวใจห้องล่างขวาล้มเหลว (RV strain: หลอดเลือดดำคอโป่งพอง ความดันตก บวม) รายงานแพทย์ทันทีหากพบความผิดปกติ", shift: "morning", checked: true },
+      { text: "จำกัดกิจกรรมช่วงระยะเฉียบพลันและค่อยๆ เพิ่มระดับกิจกรรมอย่างเหมาะสมเมื่อสัญญาณชีพและการแลกเปลี่ยนก๊าซคงที่ พร้อมให้คำแนะนำเรื่องการใช้ยาต้านการแข็งตัวของเลือดอย่างปลอดภัย", shift: "afternoon", checked: true },
+      { text: "เฝ้าระวังอาการ SpO2 ตกฉับพลัน หัวใจเต้นเร็วผิดปกติ หรือเจ็บหน้าอกรุนแรงในช่วงกลางคืน จัดเตรียมอุปกรณ์ช่วยหายใจและยาฉุกเฉินให้พร้อมใช้งานตลอดเวลา", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): อาการหอบเหนื่อยและเจ็บหน้าอกทุเลาลง SpO2 97% on O2 cannula, RR 20 ครั้ง/นาที สัญญาณชีพคงที่ ไม่มีอาการแสดงของภาวะเลือดออกผิดปกติจากยาต้านการแข็งตัวของเลือด"
+  },
+  {
+    code: "00029",
+    name: "ปริมาณเลือดที่สูบฉีดออกจากหัวใจลดลงและหัวใจเต้นผิดจังหวะ (Decreased Cardiac Output: Atrial Fibrillation / Arrhythmia)",
+    domain: "4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+    category: "วิกฤตและอายุรกรรม",
+    relatedTo: "ความผิดปกติของระบบนำไฟฟ้าหัวใจ (Atrial Fibrillation with RVR / Supraventricular or Ventricular Arrhythmia) ทำให้การบีบตัวและปริมาตรเลือดที่สูบฉีดออกจากหัวใจลดลง",
+    subjective: "ผู้ป่วยบ่นใจสั่น หัวใจเต้นแรงและไม่สม่ำเสมอ เหนื่อยง่าย หน้ามืด หรือแน่นหน้าอก",
+    objective: "คลำชีพจรเต้นไม่สม่ำเสมอ (Irregularly irregular), HR > 110 bpm, พบ Pulse deficit ระหว่าง Apical และ Radial pulse, EKG monitor แสดง Atrial Fibrillation (AF) / Arrhythmia, BP แปรปรวน",
+    goal: "ประสิทธิภาพการสูบฉีดเลือดของหัวใจ (Cardiac Pump Effectiveness: NOC 0400) - อัตราการเต้นของหัวใจควบคุมได้เหมาะสม (HR 60-100 bpm), สัญญาณชีพและการไหลเวียนเลือดส่วนปลายดี (BP ≥ 90/60 mmHg, Urine output ≥ 0.5 mL/kg/hr), ไม่มีอาการหน้ามืดหรือภาวะลิ่มเลือดอุดตันสมอง",
+    interventions: [
+      { text: "ติดตามคลื่นไฟฟ้าหัวใจอย่างต่อเนื่อง (Continuous EKG monitoring) ประเมิน Apical-Radial pulse deficit สัญญาณชีพ และการไหลเวียนเลือดส่วนปลาย (ปลายมืออุ่น รู้สติดี ปัสสาวะออกดี) ดูแลให้ยาควบคุมอัตรา/จังหวะหัวใจ (Beta-blocker / CCB / Digoxin / Amiodarone) และยาต้านการแข็งตัวของเลือดตามแผนการรักษา พร้อมเฝ้าระวังภาวะเลือดออกและอาการหัวใจเต้นช้าเกินไป", shift: "all", checked: true },
+      { text: "ตรวจคลื่นไฟฟ้าหัวใจ 12 ลีด (12-lead EKG) ตามแผนการรักษา ติดตามผลระดับเกลือแร่ K+, Mg2+ และค่าการแข็งตัวของเลือด (PT/INR) หากพบ K+ < 4.0 หรือ Mg2+ ต่ำให้รายงานแพทย์เพื่อแก้ไขทันที", shift: "morning", checked: true },
+      { text: "แนะนำให้หลีกเลี่ยงเครื่องดื่มที่มีคาเฟอีน แอลกอฮอล์ และลดความเครียด ประเมินอาการความดันตกขณะเปลี่ยนท่า (Orthostatic check) ก่อนลุกเดิน และให้ความรู้เรื่องการสังเกตอาการใจสั่นหรืออาการเตือนของโรคหลอดเลือดสมอง (BE-FAST)", shift: "afternoon", checked: true },
+      { text: "ติดตามอัตราการเต้นของหัวใจ อาการใจสั่น และอาการหายใจลำบากช่วงกลางคืน หากพบ HR > 120 bpm ร่วมกับความดันตกหรือเจ็บหน้าอกให้รายงานแพทย์ทันที", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): ควบคุมอัตราการเต้นของหัวใจได้ดีขึ้น HR 84 bpm, BP 122/76 mmHg อาการใจสั่นและเหนื่อยลดลง ปลายมือเท้าอุ่น รู้สติดี ไม่มีอาการแสดงของภาวะเลือดออกหรือลิ่มเลือดอุดตัน"
+  },
+  {
+    code: "00039",
+    name: "เสี่ยงต่อการสำลักจากการให้อาหารทางสายยาง (Risk for Aspiration: NG Tube / Enteral Feeding Care)",
+    domain: "11. Safety/Protection (ความปลอดภัย)",
+    category: "วิกฤตและอายุรกรรม",
+    relatedTo: "การให้อาหารทางสายยางให้อาหาร (NG / OG tube), ระดับความรู้สึกตัวลดลง, การบีบตัวของกระเพาะอาหารช้าลง (Delayed gastric emptying) หรือสายยางเลื่อนหลุดผิดตำแหน่ง",
+    subjective: "ผู้ป่วยหรือญาติบอกว่ามีอาการแน่นท้อง หรือไอเวลาได้รับอาหารทางสายยาง (หรือผู้ป่วยไม่รู้สึกตัว/สื่อสารไม่ได้)",
+    objective: "คาสาย NG tube เพื่อให้อาหารทางสายยาง (Enteral feeding), ตรวจสอบระยะความลึกของสายที่ขอบจมูก (Depth marking), ปริมาณอาหารค้างในกระเพาะอาหาร (GRV), นอนศีรษะสูง 30-45 องศา",
+    goal: "การป้องกันการสำลักและภาวะโภชนาการ (Aspiration Prevention: NOC 1918 / Nutritional Status: NOC 1008) - ผู้ป่วยได้รับอาหารทางสายยางครบตามแผนการรักษาอย่างปลอดภัย ไม่มีอาการสำลัก ไอ หรืออาเจียน, สายยางอยู่ในตำแหน่งที่ถูกต้อง, ฟังปอดโปร่ง SpO2 ≥ 95%",
+    interventions: [
+      { text: "ตรวจสอบตำแหน่งและความลึกของสาย NG tube (External depth marking / ทดสอบดูดน้ำย่อยหรือฟังลม) และตรวจดูปริมาณอาหารค้างในกระเพาะอาหาร (GRV) ก่อนให้อาหารทุกมื้อ (หาก GRV สูงตามเกณฑ์ให้พักและรายงานแพทย์) จัดท่านอนศีรษะสูง 30-45 องศาตลอดขณะให้อาหารและคงท่าต่อเนื่องหลังให้ 30-60 นาที พร้อมล้างสายด้วยน้ำสะอาด 30-50 mL ก่อน-หลังให้อาหารและยา", shift: "all", checked: true },
+      { text: "ดูแลทำความสะอาดช่องปาก (Oral hygiene) ทุกวัน ตรวจสภาพผิวหนังบริเวณรูจมูกและเปลี่ยนพลาสเตอร์ยึดสายเพื่อป้องกันแผลกดทับที่ปีกจมูก ประเมินเสียงการเคลื่อนไหวของลำไส้ (Bowel sound) และติดตามภาวะโภชนาการประจำวัน", shift: "morning", checked: true },
+      { text: "สังเกตอาการไม่พึงประสงค์จากการให้อาหารทางสายยาง เช่น ท้องอืด คลื่นไส้อาเจียน อาการไหลย้อน (Reflux) หรือท้องเสีย และปรับความเร็วในการหยดอาหารตามความทนได้ของผู้ป่วย", shift: "afternoon", checked: true },
+      { text: "ตรวจสอบการยึดตรึงสายยางให้แน่นหนาป้องกันการดึงรั้งหรือเลื่อนหลุดช่วงกลางคืน คงระดับหัวเตียงสูง ≥ 30 องศาเสมอ และเฝ้าระวังอาการไอ หายใจครืดคราด หรือ SpO2 ลดลง", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): สาย NG tube อยู่ในตำแหน่งเดิมถูกต้อง GRV < 50 mL ผู้ป่วยรับอาหารทางสายยางได้หมดตามแผน ไม่มีอาการท้องอืด อาเจียน หรือสำลัก ฟังปอดโปร่ง SpO2 98%"
+  },
+  {
+    code: "00217",
+    name: "เสี่ยงต่อปฏิกิริยาแพ้รุนแรง (Risk for Allergic Reaction: Anaphylaxis & Drug/Chemo Hypersensitivity)",
+    domain: "11. Safety/Protection (ความปลอดภัย)",
+    category: "วิกฤตและอายุรกรรม",
+    relatedTo: "การได้รับยาปฏิชีวนะ ยาเคมีบำบัด สารประกอบเลือด หรือสารทึบแสงที่มีความเสี่ยงกระตุ้นปฏิกิริยาภูมิไวเกินเฉียบพลัน (IgE-mediated Anaphylaxis / Hypersensitivity reaction)",
+    subjective: "ผู้ป่วยบ่นคันตามตัว แน่นหน้าอก กลืนลำบาก รู้สึกหวิวคล้ายจะเป็นลม หรือปวดแสบตำแหน่งที่ให้ยาทางหลอดเลือดดำ",
+    objective: "กำลังได้รับยา/ยาเคมีบำบัดทางหลอดเลือดดำ, เฝ้าระวังผื่นลมพิษ (Urticaria), ตา/ปากบวม (Angioedema), เสียงหายใจหวีด (Stridor/Wheezing), ความดันโลหิตตกเฉียบพลัน (Hypotension) หรือ SpO2 ลดลง",
+    goal: "การควบคุมปฏิกิริยาภูมิแพ้ทั่วร่างกาย (Allergic Response: Systemic: NOC 0705) - ผู้ป่วยได้รับยาอย่างปลอดภัยไม่เกิดภาวะ Anaphylaxis หรือหากเกิดอาการแพ้ได้รับการหยุดยาและช่วยเหลือฉุกเฉินทันที ทางเดินหายใจโล่ง สัญญาณชีพคงที่ ไม่เกิดปฏิกิริยาแพ้ซ้ำ (Biphasic reaction)",
+    interventions: [
+      { text: "ตรวจสอบประวัติการแพ้ยาและสายรัดข้อมือแจ้งเตือนแพ้ยา (Allergy band) ทุกครั้งก่อนบริหารยา เฝ้าระวังอาการแพ้รุนแรง (ผื่นลมพิษ ตา/ปากบวม เสียง Stridor/Wheezing แน่นหน้าอก ความดันตก) หากพบให้หยุดยาทันที (Stop offending agent) คงเส้น IV ไว้ด้วย 0.9% NSS รายงานแพทย์ด่วน และเตรียม/ให้ยาฉุกเฉิน IM Adrenaline, ออกซิเจน และสารน้ำตามแนวทาง Anaphylaxis protocol", shift: "all", checked: true },
+      { text: "ดูแลให้ยาป้องกันอาการแพ้ล่วงหน้า (Pre-medication: Antihistamine / Corticosteroid) ตามแผนการรักษาอย่างตรงเวลา และตรวจสอบตำแหน่งเส้น IV ทุก 15-30 นาทีระหว่างให้ยาเคมีบำบัดเพื่อป้องกันการรั่วซึมออกนอกหลอดเลือด (Extravasation)", shift: "morning", checked: true },
+      { text: "เฝ้าระวังการเกิดปฏิกิริยาแพ้ซ้ำระยะที่สอง (Biphasic anaphylactic reaction) ต่อเนื่องอย่างน้อย 4-12 ชั่วโมงหลังเกิดอาการ โดยติดตามสัญญาณชีพ SpO2 และอาการทางผิวหนัง/ทางเดินหายใจเป็นระยะ", shift: "afternoon", checked: true },
+      { text: "ติดตามความโล่งของทางเดินหายใจ SpO2 และผื่นตามร่างกายในช่วงกลางคืน บันทึกประวัติยาที่แพ้และลักษณะอาการลงในเวชระเบียน/ระบบเตือนแพ้ยาอย่างครบถ้วน พร้อมแจ้งผู้ป่วยและญาติทราบ", shift: "night", checked: true }
+    ],
+    response: "ประเมินผลลัพธ์ (NOC Evaluation): ผู้ป่วยได้รับยาครบตามแผนอย่างปลอดภัย ไม่มีผื่นลมพิษ อาการบวม หรือหายใจมีเสียงหวีด สัญญาณชีพปกติคงที่ ตำแหน่งเส้น IV ไม่บวมแดง ไม่เกิดปฏิกิริยาแพ้ซ้ำ"
   }
 ];
 
@@ -504,13 +717,22 @@ function initNicNocModule() {
 }
 
 function openNicNocModal(targetBed = -1) {
+  if (typeof getCurrentUser === 'function' && !getCurrentUser()) {
+    if (typeof openLoginModal === 'function') {
+      openLoginModal(true, 'กรุณาเข้าสู่ระบบก่อนใช้งานระบบแผนการพยาบาล NIC/NOC');
+    }
+    return;
+  }
+
   const modal = document.getElementById('nicNocModal');
   if (!modal) return;
 
+  const maxBeds = (typeof totalBeds !== 'undefined' && totalBeds >= 1 && totalBeds <= 60) ? totalBeds : 30;
+
   // Determine target bed
-  if (targetBed > 0 && targetBed <= 30) {
+  if (targetBed > 0 && targetBed <= maxBeds) {
     activeNicNocTargetBed = targetBed;
-  } else if (typeof activeBedNumber !== 'undefined' && activeBedNumber > 0) {
+  } else if (typeof activeBedNumber !== 'undefined' && activeBedNumber > 0 && activeBedNumber <= maxBeds) {
     activeNicNocTargetBed = activeBedNumber;
   } else {
     activeNicNocTargetBed = 1;
@@ -519,7 +741,7 @@ function openNicNocModal(targetBed = -1) {
   const bedSelect = document.getElementById('nicNocBedSelect');
   if (bedSelect) {
     bedSelect.innerHTML = '';
-    for (let i = 1; i <= 30; i++) {
+    for (let i = 1; i <= maxBeds; i++) {
       const opt = document.createElement('option');
       opt.value = i;
       opt.textContent = `เตียง ${String(i).padStart(2, '0')}`;
@@ -561,7 +783,12 @@ function renderNicNocCategoryPills() {
   const container = document.getElementById('nicNocCategoryPills');
   if (!container) return;
 
-  const categories = ["ทั้งหมด", "ความปวดและการบรรเทา", "การเคลื่อนไหวและกระดูก", "ความปลอดภัยของผู้ป่วย", "การติดเชื้อและการหายของแผล", "ผิวหนังและแผลกดทับ", "ระบบทางเดินหายใจ", "สารน้ำและเกลือแร่", "ระบบขับถ่าย", "จิตสังคมและความรู้"];
+  const categories = ["ทั้งหมด"];
+  NIC_NOC_CATALOG.forEach(item => {
+    if (item.category && !categories.includes(item.category)) {
+      categories.push(item.category);
+    }
+  });
   container.innerHTML = '';
 
   categories.forEach((cat, index) => {
@@ -727,7 +954,11 @@ function buildNicNocDarText() {
   const goal = (document.getElementById('nicNocTxtGoal')?.value || '').trim();
   const resp = (document.getElementById('nicNocTxtResp')?.value || '').trim();
 
-  const selectedActs = (activeNicNocItem.interventions || []).filter(a => a.checked);
+  const selectedActs = (activeNicNocItem.interventions || []).filter(a => {
+    if (!a.checked) return false;
+    if (currentNicNocShift === 'all') return true;
+    return a.shift === 'all' || a.shift === currentNicNocShift;
+  });
 
   let dataParts = [];
   if (subj) dataParts.push(subj);
@@ -765,26 +996,29 @@ function updateNicNocDarPreview() {
 }
 
 function copyNicNocDar() {
-  const text = buildNicNocDarText();
+  let text = buildNicNocDarText();
   if (!text) return;
+  if (typeof normalizeToCRLF === 'function') text = normalizeToCRLF(text);
 
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => {
-      showToast("📋 คัดลอกบันทึก Focus Charting (DAR) จากแผน NIC/NOC แล้ว");
-    }).catch(() => fallbackCopy(text));
+      showToast("📋 คัดลอกบันทึก Focus Charting (DAR) จากแผน NIC/NOC แล้ว", "success");
+    }).catch(() => nicNocFallbackCopy(text));
   } else {
-    fallbackCopy(text);
+    nicNocFallbackCopy(text);
   }
 }
 
-function fallbackCopy(text) {
+function nicNocFallbackCopy(text) {
   const ta = document.createElement('textarea');
-  ta.value = text;
+  ta.value = (typeof normalizeToCRLF === 'function') ? normalizeToCRLF(text) : text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
   document.body.appendChild(ta);
   ta.select();
   document.execCommand('copy');
   document.body.removeChild(ta);
-  showToast("📋 คัดลอกบันทึก Focus Charting (DAR) แล้ว");
+  showToast("📋 คัดลอกบันทึก Focus Charting (DAR) แล้ว", "success");
 }
 
 function insertNicNocToActiveBed() {
@@ -792,33 +1026,37 @@ function insertNicNocToActiveBed() {
   if (!text) return;
 
   const targetBed = activeNicNocTargetBed || 1;
+  const editModalEl = document.getElementById('editModal');
+  const isEditModalOpen = !!(editModalEl && editModalEl.classList.contains('open'));
 
-  // If patient note modal is currently open for this bed, append to textarea
+  // If patient note modal is currently open for this bed, append directly to textarea
   const noteArea = document.getElementById('noteTextarea') || document.getElementById('patientNote');
-  if (typeof activeBedNumber !== 'undefined' && activeBedNumber === targetBed && noteArea) {
+  if (isEditModalOpen && typeof activeBedNumber !== 'undefined' && activeBedNumber === targetBed && noteArea) {
     const curVal = noteArea.value || '';
     noteArea.value = curVal ? (curVal.trim() + "\r\n\r\n" + text) : text;
     noteArea.dispatchEvent(new Event('input', { bubbles: true }));
-    if (typeof handleNoteInput === 'function') handleNoteInput();
+    if (typeof updateCharCount === 'function') updateCharCount();
+    if (typeof saveEditDraft === 'function') saveEditDraft();
     closeNicNocModal();
-    showToast(`🛏️ แทรกลงบันทึกเตียง ${String(targetBed).padStart(2, '0')} สำเร็จ`);
+    showToast(`🛏️ แทรกลงบันทึกเตียง ${String(targetBed).padStart(2, '0')} สำเร็จ`, 'success');
     return;
   }
 
-  // Otherwise, use openBedModal or update directly in bedsData
-  if (typeof openBedModal === 'function') {
+  // Otherwise, open the target bed's edit modal via openEditModal(targetBed) and append
+  if (typeof openEditModal === 'function') {
     closeNicNocModal();
-    openBedModal(targetBed);
+    openEditModal(targetBed);
     setTimeout(() => {
       const area = document.getElementById('noteTextarea') || document.getElementById('patientNote');
       if (area) {
         const curVal = area.value || '';
         area.value = curVal ? (curVal.trim() + "\r\n\r\n" + text) : text;
         area.dispatchEvent(new Event('input', { bubbles: true }));
-        if (typeof handleNoteInput === 'function') handleNoteInput();
-        showToast(`🛏️ แทรกลงบันทึกเตียง ${String(targetBed).padStart(2, '0')} เรียบร้อยแล้ว`);
+        if (typeof updateCharCount === 'function') updateCharCount();
+        if (typeof saveEditDraft === 'function') saveEditDraft();
+        showToast(`🛏️ แทรกลงบันทึกเตียง ${String(targetBed).padStart(2, '0')} เรียบร้อยแล้ว`, 'success');
       }
-    }, 250);
+    }, 180);
   } else {
     copyNicNocDar();
   }

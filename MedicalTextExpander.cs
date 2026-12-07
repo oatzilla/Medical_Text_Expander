@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.2.0")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -75,13 +75,16 @@ namespace MedicalTextExpander {
                                 p.WaitForExit(1000);
                             }
                         }
-                    } catch {}
+                    } catch {} finally {
+                        try { p.Dispose(); } catch {}
+                    }
                 }
             } catch {}
 
             Process[] existingProcesses = Process.GetProcessesByName(current.ProcessName);
 
             if (forceRestart) {
+                DisposeProcesses(existingProcesses);
                 KillOtherInstances(current.Id);
             } else if (existingProcesses.Length > 1) {
                 // 1. ตรวจสอบและกำจัดโปรเซสที่ค้าง (Not Responding) ใน Task Manager ทันที
@@ -94,9 +97,12 @@ namespace MedicalTextExpander {
                         } catch {}
                     }
                 }
+                DisposeProcesses(existingProcesses);
 
                 existingProcesses = Process.GetProcessesByName(current.ProcessName);
-                if (existingProcesses.Length > 1) {
+                int remainingCount = existingProcesses.Length;
+                DisposeProcesses(existingProcesses);
+                if (remainingCount > 1) {
                     // 2. ทำ Two-Way Handshake ปลุกอินสแตนซ์เดิม
                     bool ackReceived = false;
                     try {
@@ -117,6 +123,8 @@ namespace MedicalTextExpander {
                     // บังคับปิดโปรเซสเดิมที่ค้างทิ้งทั้งหมด แล้วเริ่มโปรแกรมใหม่ขึ้นมาทันที!
                     KillOtherInstances(current.Id);
                 }
+            } else {
+                DisposeProcesses(existingProcesses);
             }
 
             bool createdNew = false;
@@ -129,15 +137,27 @@ namespace MedicalTextExpander {
                 createdNew = true;
             }
 
+            if (!createdNew) {
+                try {
+                    using (EventWaitHandle activateEvent = EventWaitHandle.OpenExisting(EventName)) {
+                        activateEvent.Set();
+                    }
+                } catch {}
+                if (mutex != null) {
+                    try { mutex.Close(); } catch {}
+                }
+                return;
+            }
+
             try {
                 using (EventWaitHandle activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, EventName))
                 using (EventWaitHandle ackEvent = new EventWaitHandle(false, EventResetMode.AutoReset, AckEventName)) {
                     Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                     Application.ThreadException += (s, e) => {
-                        try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log"), "ThreadException: " + e.Exception.ToString()); } catch {}
+                        LogCrash("ThreadException", e.Exception != null ? e.Exception.ToString() : "null");
                     };
                     AppDomain.CurrentDomain.UnhandledException += (s, e) => {
-                        try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log"), "UnhandledException: " + (e.ExceptionObject != null ? e.ExceptionObject.ToString() : "null")); } catch {}
+                        LogCrash("UnhandledException", e.ExceptionObject != null ? e.ExceptionObject.ToString() : "null");
                     };
 
                     Application.EnableVisualStyles();
@@ -148,7 +168,7 @@ namespace MedicalTextExpander {
                         context = new ExpanderContext();
                         CurrentContext = context;
                     } catch (Exception exInit) {
-                        try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log"), "exInit: " + exInit.ToString()); } catch {}
+                        LogCrash("exInit", exInit.ToString());
                         MessageBox.Show("ข้อผิดพลาดในการเริ่มต้นโปรแกรม:\n" + exInit.ToString(), "Medical Expander Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
@@ -176,15 +196,32 @@ namespace MedicalTextExpander {
                     Application.Run(context);
                 }
             } catch (Exception exApp) {
-                try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log"), "exApp: " + exApp.ToString()); } catch {}
+                LogCrash("exApp", exApp.ToString());
                 MessageBox.Show("ข้อผิดพลาดของโปรแกรม:\n" + exApp.ToString(), "Medical Expander Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             } finally {
                 if (mutex != null) {
-                    try {
-                        mutex.ReleaseMutex();
-                    } catch {}
+                    if (createdNew) {
+                        try {
+                            mutex.ReleaseMutex();
+                        } catch {}
+                    }
                     mutex.Close();
                 }
+            }
+        }
+
+        private static void LogCrash(string tag, string details) {
+            try {
+                string logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log");
+                string entry = string.Format("[{0}] {1}: {2}\r\n\r\n", DateTime.Now.ToString("o"), tag, details ?? "");
+                File.AppendAllText(logPath, entry, Encoding.UTF8);
+            } catch {}
+        }
+
+        private static void DisposeProcesses(Process[] procs) {
+            if (procs == null) return;
+            foreach (Process p in procs) {
+                try { if (p != null) p.Dispose(); } catch {}
             }
         }
 
@@ -196,7 +233,9 @@ namespace MedicalTextExpander {
                             p.Kill();
                             p.WaitForExit(1000);
                         }
-                    } catch {}
+                    } catch {} finally {
+                        try { p.Dispose(); } catch {}
+                    }
                 }
             } catch {}
         }
@@ -262,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.1.0";
+        public const string DefaultVersion = "2.2.0";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -406,9 +445,9 @@ namespace MedicalTextExpander {
                         }
                     };
 
-                    if (parent != null && parent.InvokeRequired) {
+                    if (parent != null && !parent.IsDisposed && parent.IsHandleCreated && parent.InvokeRequired) {
                         parent.BeginInvoke(promptAction);
-                    } else {
+                    } else if (parent == null || !parent.IsDisposed) {
                         promptAction();
                     }
                 } else {
@@ -496,9 +535,9 @@ namespace MedicalTextExpander {
                     } catch { }
                 }
             }
-            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"(.*?)\"", RegexOptions.Singleline);
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", RegexOptions.Singleline);
             if (m.Success) {
-                return Regex.Unescape(m.Groups[1].Value).Trim();
+                return SupabaseSyncClient.UnescapeJsonRaw(m.Groups[1].Value).Trim();
             }
             m = Regex.Match(json, "[\"']?" + Regex.Escape(key) + "[\"']?\\s*:\\s*[\"']?([^\"',\r\n}]+)[\"']?", RegexOptions.Singleline);
             if (m.Success) {
@@ -519,9 +558,9 @@ namespace MedicalTextExpander {
                     } catch { }
                 }
             }
-            Match m = Regex.Match(json, "[\"']?changelog[\"']?\\s*:\\s*\"(.*?)\"(?:\\s*[,}])", RegexOptions.Singleline);
+            Match m = Regex.Match(json, "[\"']?changelog[\"']?\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"(?:\\s*[,}])", RegexOptions.Singleline);
             if (m.Success) {
-                return Regex.Unescape(m.Groups[1].Value).Trim();
+                return SupabaseSyncClient.UnescapeJsonRaw(m.Groups[1].Value).Trim();
             }
             m = Regex.Match(json, "[\"']?changelog[\"']?\\s*:\\s*([^,\r\n}]+)", RegexOptions.Singleline);
             if (m.Success) {
@@ -577,6 +616,9 @@ namespace MedicalTextExpander {
 
                     using (WebClient client = new WebClient()) {
                         client.Headers["User-Agent"] = "MedicalTextExpander-AutoUpdater";
+                        if (!string.IsNullOrEmpty(token)) {
+                            client.Headers["Authorization"] = "token " + token.Trim();
+                        }
                         client.DownloadFile(downloadUrl, tempExePath);
                     }
 
@@ -606,6 +648,9 @@ namespace MedicalTextExpander {
                     try {
                         using (WebClient vClient = new WebClient()) {
                             vClient.Headers["User-Agent"] = "MedicalTextExpander-AutoUpdater";
+                            if (!string.IsNullOrEmpty(token)) {
+                                vClient.Headers["Authorization"] = "token " + token.Trim();
+                            }
                             string vUrl = string.Format("https://raw.githubusercontent.com/{0}/main/version.json?t={1}", repo.Trim(), DateTime.UtcNow.Ticks);
                             vClient.DownloadFile(vUrl, tempVersionPath);
                             if (File.Exists(tempVersionPath) && new FileInfo(tempVersionPath).Length > 20) {
@@ -616,6 +661,7 @@ namespace MedicalTextExpander {
 
                     StringBuilder bat = new StringBuilder();
                     bat.AppendLine("@echo off");
+                    bat.AppendLine("chcp 65001 >nul");
                     bat.AppendLine("timeout /t 1 /nobreak >nul");
                     bat.AppendLine(string.Format("copy /y \"{0}\" \"{1}\" >nul", tempExePath, currentExePath));
                     bat.AppendLine(string.Format("del \"{0}\" >nul 2>&1", tempExePath));
@@ -625,34 +671,51 @@ namespace MedicalTextExpander {
                     }
                     bat.AppendLine(string.Format("start \"\" \"{0}\"", currentExePath));
                     bat.AppendLine("(goto) 2>nul & del \"%~f0\"");
-                    File.WriteAllText(updaterBatPath, bat.ToString(), Encoding.Default);
+                    File.WriteAllText(updaterBatPath, bat.ToString(), new UTF8Encoding(false));
 
                     ProcessStartInfo psi = new ProcessStartInfo();
                     psi.FileName = updaterBatPath;
                     psi.CreateNoWindow = true;
                     psi.UseShellExecute = false;
                     psi.WindowStyle = ProcessWindowStyle.Hidden;
-                    Process.Start(psi);
+                    using (Process proc = Process.Start(psi)) { }
 
-                    Application.Exit();
+                    Action exitAction = () => {
+                        try { if (!progressForm.IsDisposed) progressForm.Close(); } catch {}
+                        Application.Exit();
+                    };
+                    if (!progressForm.IsDisposed && progressForm.IsHandleCreated) {
+                        progressForm.BeginInvoke(exitAction);
+                    } else if (parent != null && !parent.IsDisposed && parent.IsHandleCreated) {
+                        parent.BeginInvoke(exitAction);
+                    } else {
+                        Application.Exit();
+                    }
                 } catch (Exception ex) {
                     Action errAction = () => {
-                        progressForm.Close();
+                        try { if (!progressForm.IsDisposed) progressForm.Close(); } catch {}
                         ShowMessage(parent, "การดาวน์โหลดอัปเดตล้มเหลว:\n" + ex.Message, "ข้อผิดพลาด", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     };
-                    if (progressForm.InvokeRequired) {
-                        progressForm.BeginInvoke(errAction);
+                    if (!progressForm.IsDisposed && progressForm.IsHandleCreated) {
+                        if (progressForm.InvokeRequired) progressForm.BeginInvoke(errAction);
+                        else errAction();
                     } else {
-                        errAction();
+                        ShowMessage(parent, "การดาวน์โหลดอัปเดตล้มเหลว:\n" + ex.Message, "ข้อผิดพลาด", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 }
             });
         }
 
         private static void ShowMessage(Form parent, string text, string title, MessageBoxButtons btn, MessageBoxIcon icon) {
-            Action act = () => MessageBox.Show(parent, text, title, btn, icon);
-            if (parent != null && parent.InvokeRequired) {
-                parent.BeginInvoke(act);
+            Action act = () => {
+                if (parent != null && !parent.IsDisposed && parent.IsHandleCreated) {
+                    MessageBox.Show(parent, text, title, btn, icon);
+                } else {
+                    MessageBox.Show(text, title, btn, icon);
+                }
+            };
+            if (parent != null && !parent.IsDisposed && parent.IsHandleCreated && parent.InvokeRequired) {
+                try { parent.BeginInvoke(act); } catch {}
             } else {
                 act();
             }
@@ -670,7 +733,15 @@ namespace MedicalTextExpander {
         private int totalBeds = 30;
         public int TotalBeds {
             get { return totalBeds; }
-            set { totalBeds = Math.Max(1, Math.Min(60, value)); }
+            set {
+                int clamped = Math.Max(1, Math.Min(60, value));
+                if (clamped != totalBeds) {
+                    totalBeds = clamped;
+                    InvalidateBedCache();
+                } else {
+                    totalBeds = clamped;
+                }
+            }
         }
 
         public SupabaseSyncClient(string url, string apiKey) {
@@ -711,23 +782,66 @@ namespace MedicalTextExpander {
         }
 
         private int cachedBedSlot = -1;
+        private int cachedTotalBeds = -1;
         private string cachedBedVersion = null;
         private DateTime cachedBedTime = DateTime.MinValue;
         private Dictionary<int, string> cachedCloudBeds = new Dictionary<int, string>();
+        private string lastRow101UpdatedAt = null;
+
+        public void InvalidateBedCache() {
+            cachedBedVersion = null;
+            cachedBedSlot = -1;
+            cachedTotalBeds = -1;
+            cachedBedTime = DateTime.MinValue;
+        }
 
         public Dictionary<int, string> FetchAllBeds(int userSlot = 0) {
+            bool ignored;
+            return FetchAllBeds(userSlot, out ignored);
+        }
+
+        public Dictionary<int, string> FetchAllBeds(int userSlot, out bool row101Changed) {
+            row101Changed = false;
             var result = new Dictionary<int, string>();
             if (!IsEnabled) return result;
             try {
                 int minBed = (userSlot * 100) + 1;
                 int maxBed = (userSlot * 100) + TotalBeds;
-                string version;
-                HttpWebRequest metaReq = CreateRequest(string.Format("bed_notes?bed_number=gte.{0}&bed_number=lte.{1}&select=bed_number,updated_at&order=bed_number.asc", minBed, maxBed), "GET");
+                string rawMeta;
+                string metaEndpoint = string.Format("bed_notes?or=(and(bed_number.gte.{0},bed_number.lte.{1}),bed_number.eq.101)&select=bed_number,updated_at&order=bed_number.asc", minBed, maxBed);
+                HttpWebRequest metaReq = CreateRequest(metaEndpoint, "GET");
                 using (HttpWebResponse metaResp = (HttpWebResponse)metaReq.GetResponse())
                 using (StreamReader metaReader = new StreamReader(metaResp.GetResponseStream(), Encoding.UTF8)) {
-                    version = metaReader.ReadToEnd();
+                    rawMeta = metaReader.ReadToEnd();
                 }
-                if (cachedBedSlot == userSlot && cachedBedVersion == version &&
+
+                // Split Row 101 updated_at from bed-range metadata (zero extra HTTP requests)
+                string row101Ts = null;
+                StringBuilder bedMetaSb = new StringBuilder();
+                var metaObjs = Regex.Matches(rawMeta ?? "", @"\{[^{}]*\}", RegexOptions.Singleline);
+                foreach (Match om in metaObjs) {
+                    string obj = om.Value;
+                    Match mNum = Regex.Match(obj, @"""bed_number""\s*:\s*(\d+)");
+                    if (mNum.Success && mNum.Groups[1].Value == "101") {
+                        Match mUpd = Regex.Match(obj, @"""updated_at""\s*:\s*""((?:\\.|[^""\\])*)""");
+                        if (mUpd.Success) {
+                            row101Ts = mUpd.Groups[1].Value;
+                        }
+                    } else {
+                        bedMetaSb.Append(obj);
+                    }
+                }
+                if (!string.IsNullOrEmpty(row101Ts)) {
+                    if (lastRow101UpdatedAt == null) {
+                        lastRow101UpdatedAt = row101Ts;
+                    } else if (!string.Equals(lastRow101UpdatedAt, row101Ts, StringComparison.Ordinal)) {
+                        lastRow101UpdatedAt = row101Ts;
+                        row101Changed = true;
+                    }
+                }
+                string version = bedMetaSb.ToString();
+
+                if (cachedBedSlot == userSlot && cachedTotalBeds == TotalBeds && cachedBedVersion == version &&
                     (DateTime.UtcNow - cachedBedTime).TotalMinutes < 5) {
                     return new Dictionary<int, string>(cachedCloudBeds);
                 }
@@ -736,7 +850,7 @@ namespace MedicalTextExpander {
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (StreamReader reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
                     string json = reader.ReadToEnd();
-                    var matches = Regex.Matches(json, @"\{""bed_number"":\s*(\d+).*?""content"":\s*""((?:\\""|[^""])*)""", RegexOptions.Singleline);
+                    var matches = Regex.Matches(json, @"\{""bed_number"":\s*(\d+).*?""content"":\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
                     foreach (Match m in matches) {
                         int remoteBed = int.Parse(m.Groups[1].Value);
                         int localBed = remoteBed - (userSlot * 100);
@@ -747,6 +861,7 @@ namespace MedicalTextExpander {
                     }
                 }
                 cachedBedSlot = userSlot;
+                cachedTotalBeds = TotalBeds;
                 cachedBedVersion = version;
                 cachedBedTime = DateTime.UtcNow;
                 cachedCloudBeds = new Dictionary<int, string>(result);
@@ -759,18 +874,21 @@ namespace MedicalTextExpander {
             try {
                 int remoteBed = (bedNum == 100 || bedNum == 101 || bedNum == 102) ? bedNum : ((userSlot * 100) + bedNum);
                 string author = string.IsNullOrEmpty(editorName) ? Environment.MachineName : editorName;
-                string body = string.Format("{{\"content\":\"{0}\",\"updated_at\":\"{1}\",\"updated_by\":\"{2}\"}}",
-                    EscapeJson(content), DateTime.UtcNow.ToString("o"), EscapeJson(author));
+                string body = string.Format("{{\"bed_number\":{0},\"content\":\"{1}\",\"updated_at\":\"{2}\",\"updated_by\":\"{3}\"}}",
+                    remoteBed, EscapeJson(content), DateTime.UtcNow.ToString("o"), EscapeJson(author));
                 byte[] data = Encoding.UTF8.GetBytes(body);
 
-                HttpWebRequest req = CreateRequest(string.Format("bed_notes?bed_number=eq.{0}", remoteBed), "PATCH");
+                HttpWebRequest req = CreateRequest("bed_notes?on_conflict=bed_number", "POST");
+                req.Headers["Prefer"] = "resolution=merge-duplicates,return=minimal";
                 req.ContentLength = data.Length;
                 using (Stream stream = req.GetRequestStream()) {
                     stream.Write(data, 0, data.Length);
                 }
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse()) {
-                    bool ok = resp.StatusCode == HttpStatusCode.OK || resp.StatusCode == HttpStatusCode.NoContent;
-                    if (ok) {
+                    bool ok = resp.StatusCode == HttpStatusCode.OK ||
+                              resp.StatusCode == HttpStatusCode.Created ||
+                              resp.StatusCode == HttpStatusCode.NoContent;
+                    if (ok && remoteBed != 100 && remoteBed != 101 && remoteBed != 102) {
                         cachedBedVersion = null;
                     }
                     return ok;
@@ -780,14 +898,22 @@ namespace MedicalTextExpander {
             }
         }
 
+        public bool SaveRow100DocsJson(string docsJson, string editorName = "") {
+            return SaveBed(100, docsJson, 0, editorName);
+        }
+
         public string FetchRow101UsersJson() {
             if (!IsEnabled) return "";
             try {
-                HttpWebRequest req = CreateRequest("bed_notes?bed_number=eq.101&select=content", "GET");
+                HttpWebRequest req = CreateRequest("bed_notes?bed_number=eq.101&select=content,updated_at", "GET");
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (StreamReader r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
                     string json = r.ReadToEnd();
-                    var m = Regex.Match(json, @"""content"":\s*""((?:\\""|[^""])*)""");
+                    var mUpd = Regex.Match(json, @"""updated_at""\s*:\s*""((?:\\.|[^""\\])*)""");
+                    if (mUpd.Success && !string.IsNullOrEmpty(mUpd.Groups[1].Value)) {
+                        lastRow101UpdatedAt = mUpd.Groups[1].Value;
+                    }
+                    var m = Regex.Match(json, @"""content""\s*:\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
                     if (m.Success) {
                         return UnescapeJson(m.Groups[1].Value);
                     }
@@ -807,7 +933,7 @@ namespace MedicalTextExpander {
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (StreamReader r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
                     string json = r.ReadToEnd();
-                    var m = Regex.Match(json, @"""content"":\s*""((?:\\""|[^""])*)""");
+                    var m = Regex.Match(json, @"""content""\s*:\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
                     if (m.Success) {
                         return UnescapeJson(m.Groups[1].Value);
                     }
@@ -821,14 +947,16 @@ namespace MedicalTextExpander {
         }
 
         public bool EnsureUserSlotRowsExist(int userSlot, string username) {
-            if (!IsEnabled || userSlot <= 0) return true;
+            if (!IsEnabled || userSlot < 0) return true;
             try {
                 int minBed = (userSlot * 100) + 1;
-                HttpWebRequest checkReq = CreateRequest(string.Format("bed_notes?bed_number=eq.{0}&select=bed_number", minBed), "GET");
+                int maxBed = (userSlot * 100) + TotalBeds;
+                HttpWebRequest checkReq = CreateRequest(string.Format("bed_notes?bed_number=gte.{0}&bed_number=lte.{1}&select=bed_number", minBed, maxBed), "GET");
                 using (HttpWebResponse resp = (HttpWebResponse)checkReq.GetResponse())
-                using (StreamReader r = new StreamReader(resp.GetResponseStream())) {
+                using (StreamReader r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
                     string txt = r.ReadToEnd();
-                    if (txt.Contains("\"bed_number\"")) {
+                    int existingCount = Regex.Matches(txt, @"""bed_number""").Count;
+                    if (existingCount >= TotalBeds) {
                         return true;
                     }
                 }
@@ -841,11 +969,14 @@ namespace MedicalTextExpander {
                 }
                 sb.Append("]");
                 byte[] d = Encoding.UTF8.GetBytes(sb.ToString());
-                HttpWebRequest postReq = CreateRequest("bed_notes", "POST");
+                HttpWebRequest postReq = CreateRequest("bed_notes?on_conflict=bed_number", "POST");
+                postReq.Headers["Prefer"] = "resolution=ignore-duplicates,return=minimal";
                 postReq.ContentLength = d.Length;
                 using (Stream st = postReq.GetRequestStream()) st.Write(d, 0, d.Length);
                 using (HttpWebResponse respPost = (HttpWebResponse)postReq.GetResponse()) {
-                    return respPost.StatusCode == HttpStatusCode.Created || respPost.StatusCode == HttpStatusCode.OK;
+                    return respPost.StatusCode == HttpStatusCode.Created ||
+                           respPost.StatusCode == HttpStatusCode.OK ||
+                           respPost.StatusCode == HttpStatusCode.NoContent;
                 }
             } catch {
                 return false;
@@ -882,7 +1013,7 @@ namespace MedicalTextExpander {
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (StreamReader reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
                     string json = reader.ReadToEnd();
-                    var matches = Regex.Matches(json, @"\{""id"":(\d+),""bed_number"":(\d+),""reason"":""((?:\\""|[^""])*)"",""content"":""((?:\\""|[^""])*)"",""char_count"":(\d+),""created_at"":""((?:\\""|[^""])*)""\}", RegexOptions.Singleline);
+                    var matches = Regex.Matches(json, @"\{""id"":(\d+),""bed_number"":(\d+),""reason"":""((?:\\.|[^""\\])*)"",""content"":""((?:\\.|[^""\\])*)"",""char_count"":(\d+),""created_at"":""((?:\\.|[^""\\])*)""\}", RegexOptions.Singleline);
                     foreach (Match m in matches) {
                         var item = new BedHistoryItem();
                         int rBed = int.Parse(m.Groups[2].Value);
@@ -901,31 +1032,77 @@ namespace MedicalTextExpander {
 
         public static string EscapeJson(string s) {
             if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("\\", "\\\\")
-                    .Replace("\"", "\\\"")
-                    .Replace("\r", "\\r")
-                    .Replace("\n", "\\n")
-                    .Replace("\t", "\\t");
+            StringBuilder sb = new StringBuilder(s.Length + 16);
+            for (int i = 0; i < s.Length; i++) {
+                char c = s[i];
+                switch (c) {
+                    case '\\': sb.Append("\\\\"); break;
+                    case '"': sb.Append("\\\""); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    default:
+                        if (c < 0x20) {
+                            sb.AppendFormat("\\u{0:x4}", (int)c);
+                        } else {
+                            sb.Append(c);
+                        }
+                        break;
+                }
+            }
+            return sb.ToString();
+        }
+
+        public static string UnescapeJsonRaw(string s) {
+            if (string.IsNullOrEmpty(s)) return "";
+            StringBuilder sb = new StringBuilder(s.Length);
+            for (int i = 0; i < s.Length; i++) {
+                char c = s[i];
+                if (c == '\\' && i + 1 < s.Length) {
+                    char next = s[i + 1];
+                    switch (next) {
+                        case '\\': sb.Append('\\'); i++; break;
+                        case '"': sb.Append('"'); i++; break;
+                        case '/': sb.Append('/'); i++; break;
+                        case 'b': sb.Append('\b'); i++; break;
+                        case 'f': sb.Append('\f'); i++; break;
+                        case 'n': sb.Append('\n'); i++; break;
+                        case 'r': sb.Append('\r'); i++; break;
+                        case 't': sb.Append('\t'); i++; break;
+                        case '<': sb.Append('<'); i++; break;
+                        case '>': sb.Append('>'); i++; break;
+                        case 'u':
+                            if (i + 5 < s.Length) {
+                                int code;
+                                if (int.TryParse(s.Substring(i + 2, 4), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out code)) {
+                                    sb.Append((char)code);
+                                    i += 5;
+                                    break;
+                                }
+                            }
+                            sb.Append('\\');
+                            break;
+                        default:
+                            sb.Append(next);
+                            i++;
+                            break;
+                    }
+                } else {
+                    sb.Append(c);
+                }
+            }
+            return sb.ToString();
         }
 
         public static string UnescapeJson(string s) {
             if (string.IsNullOrEmpty(s)) return "";
-            string res = s.Replace("\\r\\n", "\r\n")
-                          .Replace("\\n", "\r\n")
-                          .Replace("\\r", "\r\n")
-                          .Replace("\\t", "\t")
-                          .Replace("\\\"", "\"")
-                          .Replace("\\\\", "\\")
-                          .Replace("\\<", "<")
-                          .Replace("\\>", ">");
-            try {
-                res = Regex.Replace(res, @"\\u([0-9a-fA-F]{4})", m => ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString());
-            } catch {}
-            return BedNotesManager.NormalizeNewlines(res);
+            return BedNotesManager.NormalizeNewlines(UnescapeJsonRaw(s));
         }
     }
 
-    public class BedNotesManager {
+    public class BedNotesManager : IDisposable {
         public static string NormalizeNewlines(string s) {
             if (string.IsNullOrEmpty(s)) return "";
             return s.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\r\n");
@@ -974,19 +1151,37 @@ namespace MedicalTextExpander {
         private volatile bool isSupabaseActiveCached = false;
         private System.Threading.Timer cloudSyncTimer;
         private Dictionary<int, DateTime> lastLocalEditTime = new Dictionary<int, DateTime>();
+        private Dictionary<long, long> bedSaveVersions = new Dictionary<long, long>();
+        private object cloudWriteLock = new object();
         public event Action<int, bool> OnCloudSaveCompleted;
         public event Action<bool> OnCloudStatusChanged;
+        public event Action OnRow101Changed;
 
         private int totalBeds = 30;
         public int TotalBeds {
             get { return totalBeds; }
             set {
-                totalBeds = Math.Max(1, Math.Min(60, value));
-                if (supabaseClient != null) supabaseClient.TotalBeds = totalBeds;
+                int clamped = Math.Max(1, Math.Min(60, value));
+                bool changed = (clamped != totalBeds);
+                totalBeds = clamped;
+                if (supabaseClient != null) {
+                    supabaseClient.TotalBeds = totalBeds;
+                    if (changed) supabaseClient.InvalidateBedCache();
+                }
+                if (changed) {
+                    lock (syncLock) {
+                        for (int i = 1; i <= totalBeds; i++) {
+                            if (!cache.ContainsKey(i)) {
+                                string file = GetLocalFilePath(i);
+                                cache[i] = File.Exists(file) ? ReadFileSafe(file) : "";
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        public BedNotesManager(string localPath, string sharedPath, string supaUrl = "", string supaKey = "", bool supaEnabled = false, int initialBeds = 30) {
+        public BedNotesManager(string localPath, string sharedPath, string supaUrl = "", string supaKey = "", bool supaEnabled = false, int initialBeds = 30, bool deferInitialSync = false) {
             localDir = localPath;
             sharedDir = sharedPath;
             historyDir = Path.Combine(localDir, "history");
@@ -995,14 +1190,41 @@ namespace MedicalTextExpander {
             EnsureDirectories();
             CheckSharedDirectoryStatus();
             CheckSupabaseStatus();
-            LoadAll();
+            if (!deferInitialSync) {
+                LoadAll();
+                SetupWatcher();
+                StartBackgroundSync();
+            }
+        }
+
+        public void StartBackgroundSync() {
             SetupWatcher();
+            if (networkStatusTimer == null) {
+                // Periodic background check of network status (every 20s) without blocking UI thread
+                networkStatusTimer = new System.Threading.Timer(_ => CheckSharedDirectoryStatus(), null, 15000, 20000);
+            }
+            if (cloudSyncTimer == null) {
+                // Periodic Supabase Cloud Polling (every 15 seconds) for real-time sync across ward PCs & mobile
+                cloudSyncTimer = new System.Threading.Timer(_ => PollSupabaseCloud(), null, 2000, 15000);
+            }
+        }
 
-            // Periodic background check of network status (every 20s) without blocking UI thread
-            networkStatusTimer = new System.Threading.Timer(_ => CheckSharedDirectoryStatus(), null, 15000, 20000);
-
-            // Periodic Supabase Cloud Polling (every 15 seconds) for real-time sync across ward PCs & mobile
-            cloudSyncTimer = new System.Threading.Timer(_ => PollSupabaseCloud(), null, 2000, 15000);
+        public void Dispose() {
+            if (networkStatusTimer != null) {
+                try { networkStatusTimer.Dispose(); } catch {}
+                networkStatusTimer = null;
+            }
+            if (cloudSyncTimer != null) {
+                try { cloudSyncTimer.Dispose(); } catch {}
+                cloudSyncTimer = null;
+            }
+            if (sharedWatcher != null) {
+                try {
+                    sharedWatcher.EnableRaisingEvents = false;
+                    sharedWatcher.Dispose();
+                } catch {}
+                sharedWatcher = null;
+            }
         }
 
         public bool IsSupabaseActive {
@@ -1052,7 +1274,7 @@ namespace MedicalTextExpander {
         }
 
         public void UpdateSupabaseConfig(string newUrl, string newKey, bool enabled) {
-            supabaseClient = new SupabaseSyncClient(enabled ? newUrl : "", newKey);
+            supabaseClient = new SupabaseSyncClient(enabled ? newUrl : "", newKey, totalBeds);
             CheckSupabaseStatus();
             if (supabaseClient.IsEnabled) {
                 ThreadPool.QueueUserWorkItem(_ => {
@@ -1061,23 +1283,30 @@ namespace MedicalTextExpander {
             }
         }
 
+        public void TriggerCloudPollAsync() {
+            if (supabaseClient != null && supabaseClient.IsEnabled) {
+                ThreadPool.QueueUserWorkItem(_ => PollSupabaseCloud());
+            }
+        }
+
         private int cloudPollBusy;
         private DateTime cloudRetryAt = DateTime.MinValue;
         private int cloudFailures;
-        private void PollSupabaseCloud() {
+        public void PollSupabaseCloud() {
             if (supabaseClient == null || !supabaseClient.IsEnabled || DateTime.UtcNow < cloudRetryAt) return;
             if (Interlocked.CompareExchange(ref cloudPollBusy, 1, 0) != 0) return;
+            bool row101Changed = false;
             try {
                 int slot = activeUserSlot;
-                var cloudNotes = supabaseClient.FetchAllBeds(slot);
+                var cloudNotes = supabaseClient.FetchAllBeds(slot, out row101Changed);
                 cloudFailures = 0;
                 cloudRetryAt = DateTime.MinValue;
-                if (cloudNotes == null || cloudNotes.Count == 0) return;
                 bool wasActive = isSupabaseActiveCached;
                 isSupabaseActiveCached = true;
                 if (!wasActive && OnCloudStatusChanged != null) {
                     try { OnCloudStatusChanged(true); } catch {}
                 }
+                if (cloudNotes == null || cloudNotes.Count == 0) return;
 
                 foreach (var kvp in cloudNotes) {
                     int bed = kvp.Key;
@@ -1124,6 +1353,11 @@ namespace MedicalTextExpander {
                 }
             } finally {
                 Interlocked.Exchange(ref cloudPollBusy, 0);
+            }
+            if (row101Changed && OnRow101Changed != null) {
+                ThreadPool.QueueUserWorkItem(_ => {
+                    try { OnRow101Changed(); } catch {}
+                });
             }
         }
 
@@ -1320,23 +1554,42 @@ namespace MedicalTextExpander {
             content = NormalizeNewlines(content);
             int slot = activeUserSlot;
             string editor = currentEditorName;
+            long versionKey = ((long)slot * 1000L) + bedNum;
+            long myVersion = 1;
             lock (syncLock) {
                 cache[bedNum] = content;
                 lastLocalEditTime[bedNum] = DateTime.UtcNow;
+                long prevVer;
+                if (bedSaveVersions.TryGetValue(versionKey, out prevVer)) {
+                    myVersion = prevVer + 1;
+                }
+                bedSaveVersions[versionKey] = myVersion;
             }
 
             // 1. Save local cache (UTF-8 with BOM) - Fast local disk I/O (< 1ms)
             string localFile = GetLocalFilePath(bedNum);
             WriteFileSafe(localFile, content);
 
-            // 2. Supabase Cloud Sync in background thread (Real-time, zero UI stutter)
-            if (supabaseClient != null && supabaseClient.IsEnabled) {
+            // 2. Supabase Cloud Sync in background thread (serialized + monotonic version guard)
+            var clientRef = supabaseClient;
+            if (clientRef != null && clientRef.IsEnabled) {
                 ThreadPool.QueueUserWorkItem(_ => {
                     bool ok = false;
-                    try {
-                        ok = supabaseClient.SaveBed(bedNum, content, slot, editor);
-                    } catch {}
-                    if (OnCloudSaveCompleted != null) {
+                    bool skipped = false;
+                    lock (cloudWriteLock) {
+                        lock (syncLock) {
+                            long latestVer;
+                            if (bedSaveVersions.TryGetValue(versionKey, out latestVer) && latestVer != myVersion) {
+                                skipped = true;
+                            }
+                        }
+                        if (!skipped) {
+                            try {
+                                ok = clientRef.SaveBed(bedNum, content, slot, editor);
+                            } catch {}
+                        }
+                    }
+                    if (!skipped && OnCloudSaveCompleted != null) {
                         try { OnCloudSaveCompleted(bedNum, ok); } catch {}
                     }
                 });
@@ -1568,6 +1821,7 @@ namespace MedicalTextExpander {
         private IntPtr hookId = IntPtr.Zero;
         private LowLevelKeyboardProc hookProc;
         private SynchronizationContext syncContext;
+        private System.Threading.Timer updateCheckTimer;
 
         private StringBuilder typedBuffer = new StringBuilder();
         private List<TemplateItem> templates = new List<TemplateItem>();
@@ -1597,6 +1851,9 @@ namespace MedicalTextExpander {
             supabaseEnabled = enabled;
             if (bedNotesManager != null) {
                 bedNotesManager.UpdateSupabaseConfig(supabaseUrl, supabaseKey, supabaseEnabled);
+                if (userManager != null) {
+                    userManager.SetSupabaseClient(bedNotesManager.SupabaseClientInstance);
+                }
             }
             SaveConfigFile();
         }
@@ -1728,7 +1985,8 @@ namespace MedicalTextExpander {
             InitializePaths();
             LoadSettings();
 
-            bedNotesManager = new BedNotesManager(localBedNotesDir, sharedBedNotesDir, supabaseUrl, supabaseKey, supabaseEnabled, totalBeds);
+            bedNotesManager = new BedNotesManager(localBedNotesDir, sharedBedNotesDir, supabaseUrl, supabaseKey, supabaseEnabled, totalBeds, deferInitialSync: true);
+            bedNotesManager.OnRow101Changed += HandleRow101ChangedFromCloud;
             userManager = new WardUserManager(appBaseDir, bedNotesManager.SupabaseClientInstance, this);
             if (!string.IsNullOrEmpty(userManager.EmailApiKey)) {
                 emailApiKey = userManager.EmailApiKey;
@@ -1742,6 +2000,15 @@ namespace MedicalTextExpander {
             }
             SaveConfigFile();
             userManager.OnWorkspaceChanged += (slot, uname, dname) => {
+                if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
+                    try {
+                        if (bedNotesForm.IsHandleCreated && bedNotesForm.InvokeRequired) {
+                            bedNotesForm.Invoke(new Action(() => bedNotesForm.FlushSave()));
+                        } else {
+                            bedNotesForm.FlushSave();
+                        }
+                    } catch {}
+                }
                 bedNotesManager.SetActiveWorkspace(slot, uname, dname);
                 if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
                     bedNotesForm.OnWorkspaceChanged();
@@ -1763,14 +2030,15 @@ namespace MedicalTextExpander {
             if (userManager.CurrentUser != null) {
                 var u = userManager.ActiveWorkspaceUser;
                 bedNotesManager.SetActiveWorkspace(u.UserSlot, u.Username, u.DisplayName);
+                bedNotesManager.StartBackgroundSync();
             }
 
             reminderManager = new WardReminderManager(appBaseDir, localBedNotesDir);
             reminderManager.OnReminderDue += HandleReminderDue;
 
             LoadTemplates();
-            // Silent background update check 8 seconds after startup
-            System.Threading.Timer updateCheckTimer = new System.Threading.Timer(_ => {
+            // Silent background update check 8 seconds after startup (stored in field to prevent GC)
+            updateCheckTimer = new System.Threading.Timer(_ => {
                 AppUpdater.CheckForUpdatesAsync(GetGitHubRepo(), false, null, GetGitHubToken());
             }, null, 8000, Timeout.Infinite);
 
@@ -1786,8 +2054,31 @@ namespace MedicalTextExpander {
                 hookId = SetWindowsHookEx(WH_KEYBOARD_LL, hookProc, GetModuleHandle(curMod.ModuleName), 0);
             }
 
-            // เปิดหน้าต่างบันทึกเตียง 1-30 ให้ปรากฏขึ้นมาบนหน้าจอทันทีที่เปิดโปรแกรม
+            // เปิดหน้าต่างบันทึกเตียงให้ปรากฏขึ้นมาบนหน้าจอทันทีที่เปิดโปรแกรม
             ShowBedNotes();
+        }
+
+        private void HandleRow101ChangedFromCloud() {
+            if (userManager == null) return;
+            int beforeBeds = totalBeds;
+            userManager.LoadCatalog();
+            if (totalBeds != beforeBeds) {
+                if (bedNotesManager != null) {
+                    if (bedNotesManager.SupabaseClientInstance != null) {
+                        bedNotesManager.SupabaseClientInstance.InvalidateBedCache();
+                    }
+                    bedNotesManager.TriggerCloudPollAsync();
+                }
+                if (bedNotesForm != null && !bedNotesForm.IsDisposed && bedNotesForm.IsHandleCreated) {
+                    try {
+                        bedNotesForm.BeginInvoke(new Action(() => {
+                            if (!bedNotesForm.IsDisposed) {
+                                bedNotesForm.ReloadBedButtons();
+                            }
+                        }));
+                    } catch {}
+                }
+            }
         }
 
         private void InitializePaths() {
@@ -1846,14 +2137,14 @@ namespace MedicalTextExpander {
 
         private void InitializeTray() {
             trayMenu = new ContextMenuStrip();
-            trayMenu.Items.Add("🛏️ บันทึกข้อมูลผู้ป่วยรายเตียง (Bed Notes 1-30) (กด F7)", null, (s, e) => ShowBedNotes());
+            trayMenu.Items.Add(string.Format("🛏️ บันทึกข้อมูลผู้ป่วยรายเตียง (Bed Notes 1-{0}) (กด F7)", totalBeds), null, (s, e) => ShowBedNotes());
             trayMenu.Items.Add("📌 ตัวเตือนหัตถการค้างจอ (Ward Sticky Pad) (กด Alt+T)", null, (s, e) => ShowStickyReminders());
             trayMenu.Items.Add("🩺 แผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC (กด Alt+N)", null, (s, e) => ShowNicNoc());
             trayMenu.Items.Add("🧮 คำนวณค่าวิกฤต & ABG/ยา (Clinical Calculators) (กด Alt+C)", null, (s, e) => ShowCalculator());
             trayMenu.Items.Add("📜 ดูประวัติข้อมูลเตียงย้อนหลัง (Bed History & Recovery)", null, (s, e) => ShowBedHistory(1));
             trayMenu.Items.Add("📋 เลือกเทมเพลตพยาบาล/แพทย์ (กด F8 หรือ Ctrl+Shift+M)", null, (s, e) => ShowPalette());
             trayMenu.Items.Add("-");
-            trayMenu.Items.Add("🚀 ตรวจสอบการอัปเดต (Check for Updates)", null, (s, e) => AppUpdater.CheckForUpdatesAsync(GetGitHubRepo(), true, null));
+            trayMenu.Items.Add("🚀 ตรวจสอบการอัปเดต (Check for Updates)", null, (s, e) => AppUpdater.CheckForUpdatesAsync(GetGitHubRepo(), true, null, GetGitHubToken()));
             trayMenu.Items.Add("👥 จัดการบัญชีผู้ใช้และสิทธิ์ (User Accounts)", null, (s, e) => ShowUserManagement());
             trayMenu.Items.Add("🔀 สลับผู้ใช้งาน (Switch User / Login)", null, (s, e) => ShowUserLogin());
             trayMenu.Items.Add("🚪 ออกจากระบบ (Logout)", null, (s, e) => Logout());
@@ -1891,7 +2182,7 @@ namespace MedicalTextExpander {
                 : "ระบบพร้อมทำงาน (โหมดข้อมูลในเครื่อง)";
 
             trayIcon.ShowBalloonTip(3000, "Medical & Nursing Text Expander", 
-                statusMsg + "\n• กด F7: ข้อมูลรายเตียง 1-30\n• กด Alt+T: ตัวเตือนหัตถการค้างจอ (Sticky Pad)\n• กด Alt+C: คำนวณ SOS/ABG/ยา\n• กด F8: คลังเทมเพลต", 
+                statusMsg + string.Format("\n• กด F7: ข้อมูลรายเตียง 1-{0}\n• กด Alt+T: ตัวเตือนหัตถการค้างจอ (Sticky Pad)\n• กด Alt+C: คำนวณ SOS/ABG/ยา\n• กด F8: คลังเทมเพลต", totalBeds), 
                 ToolTipIcon.Info);
         }
 
@@ -2119,8 +2410,8 @@ namespace MedicalTextExpander {
                     }
                 }
 
-                // If missing bone cancer templates or total < 118, auto-sync from Cloud (Row 102 or GitHub Raw)
-                if (allowCloudSync && (templates.Count < 121 || !hasBoneCa)) {
+                // If missing bone cancer templates or total < 142, auto-sync from Cloud (Row 102 or GitHub Raw)
+                if (allowCloudSync && (templates.Count < 142 || !hasBoneCa)) {
                     SyncTemplatesFromCloudDirect(false);
                 }
             } catch (Exception ex) {
@@ -2135,13 +2426,13 @@ namespace MedicalTextExpander {
             // 1. Try Supabase Cloud Row 102 first
             if (supabaseEnabled && !string.IsNullOrEmpty(supabaseUrl) && !string.IsNullOrEmpty(supabaseKey)) {
                 try {
-                    SupabaseSyncClient client = new SupabaseSyncClient(supabaseUrl, supabaseKey);
+                    SupabaseSyncClient client = new SupabaseSyncClient(supabaseUrl, supabaseKey, totalBeds);
                     string cloudJson = client.FetchRow102TemplatesJson();
                     if (!string.IsNullOrEmpty(cloudJson)) {
-                        var mRaw = Regex.Match(cloudJson, @"""raw_text""\s*:\s*""((?:\\""|[^""])*)""", RegexOptions.Singleline);
+                        var mRaw = Regex.Match(cloudJson, @"""raw_text""\s*:\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
                         if (mRaw.Success) {
                             newContent = ShiftHelper.StripTrailingBackslashes(SupabaseSyncClient.UnescapeJson(mRaw.Groups[1].Value));
-                        } else if (cloudJson.Contains(".boneca") || cloudJson.Contains("[20.")) {
+                        } else if (!cloudJson.TrimStart().StartsWith("{") && (cloudJson.Contains(".boneca") || cloudJson.Contains("[20."))) {
                             newContent = ShiftHelper.StripTrailingBackslashes(cloudJson);
                         }
                     }
@@ -2162,13 +2453,9 @@ namespace MedicalTextExpander {
                 } catch {}
             }
 
-            if (!string.IsNullOrEmpty(newContent) && newContent.Contains(".boneca")) {
+            if (!string.IsNullOrEmpty(newContent) && !newContent.TrimStart().StartsWith("{") && newContent.Contains(".boneca")) {
                 try {
                     File.WriteAllText(localConfigPath, newContent, BedNotesManager.SafeUtf8);
-                    string setupPath = @"C:\Users\GORW01\Desktop\Medical_Text_Expander_Setup\medical_templates.txt";
-                    if (File.Exists(setupPath)) {
-                        try { File.WriteAllText(setupPath, newContent, BedNotesManager.SafeUtf8); } catch {}
-                    }
                     LoadTemplatesInternal(false);
                     synced = true;
                 } catch {}
@@ -2176,7 +2463,7 @@ namespace MedicalTextExpander {
 
             if (showDialog) {
                 if (synced) {
-                    MessageBox.Show(string.Format("ซิงค์เทมเพลตจาก Cloud สำเร็จ!\nโหลดคลังทั้งหมด {0} ข้อวินิจฉัย/เทมเพลต (รวมมะเร็งกระดูก & ฉายแสง)", templates.Count),
+                    MessageBox.Show(string.Format("ซิงค์เทมเพลตจาก Cloud สำเร็จ!\nโหลดคลังทั้งหมด {0} ข้อวินิจฉัย/เทมเพลต", templates.Count),
                         "ซิงค์ Cloud สำเร็จ", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 } else {
                     MessageBox.Show("ไม่สามารถซิงค์เทมเพลตจาก Cloud ได้ในขณะนี้\nกรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตหรือ Supabase/GitHub",
@@ -2212,8 +2499,8 @@ namespace MedicalTextExpander {
                     }
                 }
 
-                string combinedContent = "{\"version\":\"1.9.9\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
-                SupabaseSyncClient client = new SupabaseSyncClient(supabaseUrl, supabaseKey);
+                string combinedContent = "{\"version\":\"2.2.0\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
+                SupabaseSyncClient client = new SupabaseSyncClient(supabaseUrl, supabaseKey, totalBeds);
                 string who = (userManager != null && userManager.CurrentUser != null) ? userManager.CurrentUser.Username : "Desktop Admin";
                 bool ok = client.SaveRow102TemplatesJson(combinedContent, who);
 
@@ -2256,40 +2543,50 @@ namespace MedicalTextExpander {
 
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
             if (nCode >= 0 && (wParam == (IntPtr)WM_KEYDOWN || wParam == (IntPtr)WM_SYSKEYDOWN)) {
+                // Auth gate: block global hotkeys & text expansion while logged out / at login gate
+                if (userManager == null || userManager.CurrentUser == null) {
+                    return CallNextHookEx(hookId, nCode, wParam, lParam);
+                }
+
                 int vkCode = Marshal.ReadInt32(lParam);
                 Keys key = (Keys)vkCode;
 
                 bool isCtrl = (GetAsyncKeyState(0x11) & 0x8000) != 0;
                 bool isShift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
 
-                // F8 or Ctrl+Shift+M -> Open Medical Templates Palette
+                // F8 or Ctrl+Shift+M -> Open Medical Templates Palette (marshaled off hook thread)
                 if (key == Keys.F8 || (isCtrl && isShift && key == Keys.M)) {
-                    ShowPalette();
+                    if (syncContext != null) syncContext.Post(_ => ShowPalette(), null);
+                    else ShowPalette();
                     return (IntPtr)1;
                 }
 
-                // F7 or Ctrl+Shift+B or Alt+B -> Open Ward Bed Notes (1-30)
+                // F7 or Ctrl+Shift+B or Alt+B -> Open Ward Bed Notes
                 bool isAlt = (GetAsyncKeyState(0x12) & 0x8000) != 0;
                 if (key == Keys.F7 || (isCtrl && isShift && key == Keys.B) || (isAlt && key == Keys.B)) {
-                    ShowBedNotes();
+                    if (syncContext != null) syncContext.Post(_ => ShowBedNotes(), null);
+                    else ShowBedNotes();
                     return (IntPtr)1;
                 }
 
                 // Alt+N or Ctrl+Shift+N -> Open International Standard NANDA-I, NIC, NOC Builder
                 if ((isAlt && key == Keys.N) || (isCtrl && isShift && key == Keys.N)) {
-                    ShowNicNoc();
+                    if (syncContext != null) syncContext.Post(_ => ShowNicNoc(), null);
+                    else ShowNicNoc();
                     return (IntPtr)1;
                 }
 
                 // Alt+C or Ctrl+Shift+C -> Open Clinical Calculators & Early Warning
                 if ((isAlt && key == Keys.C) || (isCtrl && isShift && key == Keys.C)) {
-                    ShowCalculator();
+                    if (syncContext != null) syncContext.Post(_ => ShowCalculator(), null);
+                    else ShowCalculator();
                     return (IntPtr)1;
                 }
 
                 // Alt+T or Ctrl+Shift+T -> Open/Toggle Ward Care & Task Reminders (Sticky Notepad)
                 if ((isAlt && key == Keys.T) || (isCtrl && isShift && key == Keys.T)) {
-                    ShowStickyReminders();
+                    if (syncContext != null) syncContext.Post(_ => ShowStickyReminders(), null);
+                    else ShowStickyReminders();
                     return (IntPtr)1;
                 }
 
@@ -2551,6 +2848,7 @@ namespace MedicalTextExpander {
                 userManager.Logout();
             }
             if (paletteForm != null && !paletteForm.IsDisposed) paletteForm.Hide();
+            if (nicNocForm != null && !nicNocForm.IsDisposed) nicNocForm.Hide();
             if (calculatorForm != null && !calculatorForm.IsDisposed) calculatorForm.Hide();
             if (stickyReminderForm != null && !stickyReminderForm.IsDisposed) stickyReminderForm.Hide();
             if (historyViewerForm != null && !historyViewerForm.IsDisposed) historyViewerForm.Hide();
@@ -2574,12 +2872,13 @@ namespace MedicalTextExpander {
         }
 
         public void ShowSyncSettings(IWin32Window owner = null) {
-            using (AdminPasswordDialog dlg = new AdminPasswordDialog(AdminPassword)) {
+            using (AdminPasswordDialog dlg = new AdminPasswordDialog(this)) {
                 if (dlg.ShowDialog(owner) != DialogResult.OK) return;
             }
-            SyncSettingsForm form = new SyncSettingsForm(this, sharedConfigPath, sharedBedNotesDir);
-            if (owner != null) form.ShowDialog(owner);
-            else form.ShowDialog();
+            using (SyncSettingsForm form = new SyncSettingsForm(this, sharedConfigPath, sharedBedNotesDir)) {
+                if (owner != null) form.ShowDialog(owner);
+                else form.ShowDialog();
+            }
         }
 
         public void EditTemplates() {
@@ -2601,18 +2900,12 @@ namespace MedicalTextExpander {
             try {
                 string text = File.ReadAllText(targetFile, Encoding.UTF8);
                 string escapedShortcut = Regex.Escape(shortcut.Trim());
-                string pattern = @"(?m)(^[ \t]*" + escapedShortcut + @"[ \t]*=[^\r\n]*\r?\n)([\s\S]*?)(?=^[ \t]*---)";
+                string pattern = @"(?m)(^[ \t]*" + escapedShortcut + @"[ \t]*=[^\r\n]*\r?\n)([\s\S]*?)(?=^[ \t]*---|\z)";
                 var match = Regex.Match(text, pattern);
                 if (match.Success) {
-                    string replacement = "${1}" + BedNotesManager.NormalizeNewlines(newContent).TrimEnd() + "\r\n";
-                    string updated = Regex.Replace(text, pattern, replacement);
+                    string normalizedBody = BedNotesManager.NormalizeNewlines(newContent).TrimEnd() + "\r\n";
+                    string updated = Regex.Replace(text, pattern, m => m.Groups[1].Value + normalizedBody);
                     File.WriteAllText(targetFile, updated, BedNotesManager.SafeUtf8);
-
-                    // Sync to User Runtime Setup folder if present
-                    string setupPath = @"C:\Users\GORW01\Desktop\Medical_Text_Expander_Setup\medical_templates.txt";
-                    if (File.Exists(setupPath)) {
-                        try { File.WriteAllText(setupPath, updated, BedNotesManager.SafeUtf8); } catch {}
-                    }
 
                     var item = templates.Find(t => string.Equals(t.Shortcut, shortcut, StringComparison.OrdinalIgnoreCase));
                     if (item != null) item.Content = BedNotesManager.NormalizeNewlines(newContent).TrimEnd();
@@ -2679,9 +2972,25 @@ namespace MedicalTextExpander {
                     UnhookWindowsHookEx(hookId);
                     hookId = IntPtr.Zero;
                 }
+                if (updateCheckTimer != null) {
+                    try { updateCheckTimer.Dispose(); } catch {}
+                    updateCheckTimer = null;
+                }
+                if (bedNotesManager != null) {
+                    try { bedNotesManager.Dispose(); } catch {}
+                    bedNotesManager = null;
+                }
+                if (reminderManager != null) {
+                    try { reminderManager.Dispose(); } catch {}
+                    reminderManager = null;
+                }
                 if (watcher != null) {
                     try { watcher.Dispose(); } catch {}
                     watcher = null;
+                }
+                if (trayMenu != null) {
+                    try { trayMenu.Dispose(); } catch {}
+                    trayMenu = null;
                 }
                 if (trayIcon != null) {
                     trayIcon.Visible = false;
@@ -2858,7 +3167,8 @@ namespace MedicalTextExpander {
             this.Controls.Add(lblTitle);
 
             Label lblDesc = new Label();
-            lblDesc.Text = "แพทย์และพยาบาลสามารถเปิดกล้องมือถือสแกนรูปด้านล่าง\nเพื่อดูและลงบันทึกเตียง 1-30 จากที่บ้านหรือนอก รพ. ได้ทันที";
+            int bedsCount = (Program.CurrentContext != null) ? Program.CurrentContext.TotalBeds : 30;
+            lblDesc.Text = string.Format("แพทย์และพยาบาลสามารถเปิดกล้องมือถือสแกนรูปด้านล่าง\nเพื่อดูและลงบันทึกเตียง 1-{0} จากที่บ้านหรือนอก รพ. ได้ทันที", bedsCount);
             lblDesc.Font = new Font("Segoe UI", 9f);
             lblDesc.ForeColor = Color.FromArgb(100, 116, 139);
             lblDesc.Location = new Point(20, 48);
@@ -2880,10 +3190,21 @@ namespace MedicalTextExpander {
                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(qrApi);
                     req.Timeout = 6000;
                     using (var resp = req.GetResponse())
-                    using (var stream = resp.GetResponseStream()) {
-                        Image img = Image.FromStream(stream);
+                    using (var stream = resp.GetResponseStream())
+                    using (Image tmpImg = Image.FromStream(stream)) {
+                        Bitmap bmp = new Bitmap(tmpImg);
                         if (this.IsHandleCreated && !this.IsDisposed) {
-                            this.BeginInvoke(new Action(() => picQr.Image = img));
+                            this.BeginInvoke(new Action(() => {
+                                if (!this.IsDisposed) {
+                                    Image old = picQr.Image;
+                                    picQr.Image = bmp;
+                                    if (old != null) old.Dispose();
+                                } else {
+                                    bmp.Dispose();
+                                }
+                            }));
+                        } else {
+                            bmp.Dispose();
                         }
                     }
                 } catch {}
@@ -3793,13 +4114,14 @@ namespace MedicalTextExpander {
                         int cmp = a.Order.CompareTo(b.Order);
                         return cmp != 0 ? cmp : string.Compare(a.Title, b.Title, StringComparison.OrdinalIgnoreCase);
                     });
+                    EnsureAllDocsHaveBase64();
                     SaveCatalogLocally();
 
                     if (context.GetSupabaseEnabled()) {
                         try {
-                            var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey());
+                            var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey(), context.TotalBeds);
                             string payload = SerializeDocumentsCatalog(allDocuments);
-                            bool ok = client.SaveBed(100, payload);
+                            bool ok = client.SaveRow100DocsJson(payload, dlg.UploaderName);
                             if (ok) {
                                 client.SaveHistory(100, "แก้ไขเอกสาร: #" + selectedDoc.Order + " " + selectedDoc.Title + " (" + selectedDoc.DocVersion + ")", "เดิม: #" + oldOrd + " " + oldTitle + " (" + oldVer + ") โดย " + dlg.UploaderName);
                             }
@@ -3814,6 +4136,48 @@ namespace MedicalTextExpander {
             }
         }
 
+        private static readonly HashSet<string> AllowedDocExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            ".xlsx", ".xls", ".docx", ".doc", ".pdf", ".txt", ".csv", ".png", ".jpg", ".jpeg"
+        };
+
+        private static string GetSafeDocPath(string templatesDir, string rawFileName) {
+            if (string.IsNullOrEmpty(templatesDir) || string.IsNullOrEmpty(rawFileName)) return null;
+            string safeName = Path.GetFileName(rawFileName.Trim());
+            if (string.IsNullOrEmpty(safeName) || safeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
+            string ext = Path.GetExtension(safeName);
+            if (string.IsNullOrEmpty(ext) || !AllowedDocExtensions.Contains(ext)) return null;
+            try {
+                string fullDir = Path.GetFullPath(templatesDir);
+                if (!fullDir.EndsWith(Path.DirectorySeparatorChar.ToString())) {
+                    fullDir += Path.DirectorySeparatorChar;
+                }
+                string fullDest = Path.GetFullPath(Path.Combine(fullDir, safeName));
+                if (!fullDest.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase)) return null;
+                return fullDest;
+            } catch {
+                return null;
+            }
+        }
+
+        private void EnsureAllDocsHaveBase64() {
+            string templatesDir = GetTemplatesDirectory();
+            foreach (var doc in allDocuments) {
+                if (doc == null || !string.IsNullOrEmpty(doc.Base64)) continue;
+                try {
+                    string path = doc.LocalPath;
+                    if (string.IsNullOrEmpty(path) || !File.Exists(path)) {
+                        path = GetSafeDocPath(templatesDir, doc.FileName);
+                    }
+                    if (!string.IsNullOrEmpty(path) && File.Exists(path)) {
+                        byte[] bytes = File.ReadAllBytes(path);
+                        doc.Base64 = Convert.ToBase64String(bytes);
+                        doc.Size = bytes.Length;
+                        doc.LocalPath = path;
+                    }
+                } catch {}
+            }
+        }
+
         private void ReplaceSelectedDocumentFile() {
             if (selectedDoc == null) {
                 MessageBox.Show("กรุณาเลือกเอกสารที่ต้องการเปลี่ยนไฟล์ก่อนครับ", "แจ้งเตือน", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -3821,27 +4185,28 @@ namespace MedicalTextExpander {
             }
 
             using (OpenFileDialog ofd = new OpenFileDialog()) {
-                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf)|*.xlsx;*.xls;*.docx;*.doc;*.pdf|All Files (*.*)|*.*";
+                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg)|*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg|All Files (*.*)|*.*";
                 ofd.Title = "เลือกไฟล์ใหม่ที่จะนำมาแทนที่เอกสาร: " + selectedDoc.Title;
                 if (ofd.ShowDialog(this) == DialogResult.OK) {
                     try {
-                        byte[] bytes = File.ReadAllBytes(ofd.FileName);
                         FileInfo fi = new FileInfo(ofd.FileName);
                         string templatesDir = GetTemplatesDirectory();
-                        string setupTemplates = @"C:\Users\GORW01\Desktop\Medical_Text_Expander_Setup\templates";
-
-                        string dest = Path.Combine(templatesDir, fi.Name);
-                        File.WriteAllBytes(dest, bytes);
-                        if (Directory.Exists(setupTemplates)) {
-                            try { File.WriteAllBytes(Path.Combine(setupTemplates, fi.Name), bytes); } catch {}
+                        string dest = GetSafeDocPath(templatesDir, fi.Name);
+                        if (string.IsNullOrEmpty(dest)) {
+                            MessageBox.Show("ชนิดไฟล์ไม่ได้รับอนุญาต (รองรับ .xlsx, .xls, .docx, .doc, .pdf, .txt, .csv, .png, .jpg, .jpeg เท่านั้น)", "ไฟล์ไม่รองรับ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
                         }
+
+                        byte[] bytes = File.ReadAllBytes(ofd.FileName);
+                        File.WriteAllBytes(dest, bytes);
 
                         string uploader = (txtUploaderName.Text ?? "").Trim();
                         if (string.IsNullOrEmpty(uploader)) uploader = Environment.MachineName;
 
+                        string safeName = Path.GetFileName(dest);
                         selectedDoc.DocVersion = BumpVersionString(selectedDoc.DocVersion);
-                        selectedDoc.FileName = fi.Name;
-                        selectedDoc.DownloadName = fi.Name;
+                        selectedDoc.FileName = safeName;
+                        selectedDoc.DownloadName = safeName;
                         selectedDoc.FileType = fi.Extension.TrimStart('.').ToLower();
                         selectedDoc.Size = bytes.Length;
                         selectedDoc.Base64 = Convert.ToBase64String(bytes);
@@ -3849,15 +4214,16 @@ namespace MedicalTextExpander {
                         selectedDoc.UpdatedBy = uploader;
                         selectedDoc.LocalPath = dest;
 
+                        EnsureAllDocsHaveBase64();
                         SaveCatalogLocally();
 
                         if (context.GetSupabaseEnabled()) {
                             try {
-                                var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey());
+                                var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey(), context.TotalBeds);
                                 string payload = SerializeDocumentsCatalog(allDocuments);
-                                bool ok = client.SaveBed(100, payload);
+                                bool ok = client.SaveRow100DocsJson(payload, uploader);
                                 if (ok) {
-                                    client.SaveHistory(100, "แทนที่ไฟล์เอกสาร (" + selectedDoc.DocVersion + "): " + selectedDoc.Title, "ไฟล์ใหม่: " + fi.Name + " โดย " + uploader);
+                                    client.SaveHistory(100, "แทนที่ไฟล์เอกสาร (" + selectedDoc.DocVersion + "): " + selectedDoc.Title, "ไฟล์ใหม่: " + safeName + " โดย " + uploader);
                                 }
                             } catch (Exception ex) {
                                 Debug.WriteLine("Replace file cloud save error: " + ex.Message);
@@ -3894,14 +4260,11 @@ namespace MedicalTextExpander {
             string uploader = (txtUploaderName.Text ?? "").Trim();
             if (string.IsNullOrEmpty(uploader)) uploader = Environment.MachineName;
 
-            // Delete physical local file
+            // Delete physical local file safely within templatesDir
             try {
-                if (!string.IsNullOrEmpty(selectedDoc.LocalPath) && File.Exists(selectedDoc.LocalPath)) {
-                    File.Delete(selectedDoc.LocalPath);
-                }
-                string setupFile = Path.Combine(@"C:\Users\GORW01\Desktop\Medical_Text_Expander_Setup\templates", delFile);
-                if (File.Exists(setupFile)) {
-                    File.Delete(setupFile);
+                string safeLocal = GetSafeDocPath(GetTemplatesDirectory(), delFile);
+                if (!string.IsNullOrEmpty(safeLocal) && File.Exists(safeLocal)) {
+                    File.Delete(safeLocal);
                 }
             } catch (Exception ex) {
                 Debug.WriteLine("Delete physical file error: " + ex.Message);
@@ -3910,13 +4273,14 @@ namespace MedicalTextExpander {
             allDocuments.Remove(selectedDoc);
             selectedDoc = null;
 
+            EnsureAllDocsHaveBase64();
             SaveCatalogLocally();
 
             if (context.GetSupabaseEnabled()) {
                 try {
-                    var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey());
+                    var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey(), context.TotalBeds);
                     string payload = SerializeDocumentsCatalog(allDocuments);
-                    bool ok = client.SaveBed(100, payload);
+                    bool ok = client.SaveRow100DocsJson(payload, uploader);
                     if (ok) {
                         client.SaveHistory(100, "ลบเอกสารวอร์ด: " + delTitle, "ไฟล์: " + delFile + " โดย " + uploader);
                     }
@@ -3931,7 +4295,7 @@ namespace MedicalTextExpander {
 
         private void ChooseNewFiles() {
             using (OpenFileDialog ofd = new OpenFileDialog()) {
-                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf)|*.xlsx;*.xls;*.docx;*.doc;*.pdf|All Files (*.*)|*.*";
+                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg)|*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg|All Files (*.*)|*.*";
                 ofd.Title = "เลือกไฟล์เอกสารหรือแบบฟอร์มประจำวอร์ด (เลือกได้หลายไฟล์พร้อมกัน)";
                 ofd.Multiselect = true;
                 if (ofd.ShowDialog(this) == DialogResult.OK) {
@@ -3960,35 +4324,36 @@ namespace MedicalTextExpander {
 
             try {
                 string templatesDir = GetTemplatesDirectory();
-                string setupTemplates = @"C:\Users\GORW01\Desktop\Medical_Text_Expander_Setup\templates";
                 string category = cboNewCategory.SelectedItem != null ? cboNewCategory.SelectedItem.ToString() : "แบบฟอร์มบันทึกทางการพยาบาล";
                 string uploader = txtUploaderName.Text.Trim();
                 if (string.IsNullOrEmpty(uploader)) uploader = Environment.MachineName;
 
                 int nextOrder = GetNextDocOrder();
                 List<string> processedTitles = new List<string>();
+                List<string> skippedUnsupported = new List<string>();
 
                 for (int i = 0; i < chosenNewFilePaths.Count; i++) {
                     string filePath = chosenNewFilePaths[i];
                     if (!File.Exists(filePath)) continue;
 
-                    byte[] fileBytes = File.ReadAllBytes(filePath);
                     FileInfo fi = new FileInfo(filePath);
-                    string itemTitle = Path.GetFileNameWithoutExtension(fi.Name);
+                    string destFile = GetSafeDocPath(templatesDir, fi.Name);
+                    if (string.IsNullOrEmpty(destFile)) {
+                        skippedUnsupported.Add(fi.Name);
+                        continue;
+                    }
 
-                    string destFile = Path.Combine(templatesDir, fi.Name);
+                    byte[] fileBytes = File.ReadAllBytes(filePath);
+                    string safeName = Path.GetFileName(destFile);
+                    string itemTitle = Path.GetFileNameWithoutExtension(safeName);
+
                     File.WriteAllBytes(destFile, fileBytes);
 
-                    if (fi.Name.IndexOf("IO", StringComparison.OrdinalIgnoreCase) >= 0) {
+                    if (safeName.IndexOf("IO", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        (fi.Extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) || fi.Extension.Equals(".xls", StringComparison.OrdinalIgnoreCase))) {
                         try {
                             File.WriteAllBytes(Path.Combine(templatesDir, "แบบฟอร์ม_IO.xlsx"), fileBytes);
                             File.WriteAllBytes(Path.Combine(templatesDir, "IO_Template.xlsx"), fileBytes);
-                        } catch {}
-                    }
-
-                    if (Directory.Exists(setupTemplates)) {
-                        try {
-                            File.WriteAllBytes(Path.Combine(setupTemplates, fi.Name), fileBytes);
                         } catch {}
                     }
 
@@ -3996,7 +4361,7 @@ namespace MedicalTextExpander {
                     string ext = fi.Extension.TrimStart('.').ToLower();
                     string nowIso = DateTime.UtcNow.ToString("o");
 
-                    var existing = allDocuments.Find(d => d.FileName.Equals(fi.Name, StringComparison.OrdinalIgnoreCase));
+                    var existing = allDocuments.Find(d => d.FileName.Equals(safeName, StringComparison.OrdinalIgnoreCase));
                     if (existing != null) {
                         existing.Title = itemTitle;
                         existing.Category = category;
@@ -4012,11 +4377,11 @@ namespace MedicalTextExpander {
                         var newDoc = new WardDocItem();
                         newDoc.Id = "doc_" + DateTime.UtcNow.Ticks + "_" + i;
                         newDoc.Order = nextOrder++;
-                        newDoc.DocVersion = ExtractOrGenerateVersion(fi.Name, null);
+                        newDoc.DocVersion = ExtractOrGenerateVersion(safeName, null);
                         newDoc.Title = itemTitle;
                         newDoc.Category = category;
-                        newDoc.FileName = fi.Name;
-                        newDoc.DownloadName = fi.Name;
+                        newDoc.FileName = safeName;
+                        newDoc.DownloadName = safeName;
                         newDoc.FileType = ext;
                         newDoc.Size = fileBytes.Length;
                         newDoc.Base64 = b64;
@@ -4032,19 +4397,27 @@ namespace MedicalTextExpander {
                         existing != null ? existing.DocVersion : (allDocuments[allDocuments.Count - 1].DocVersion)));
                 }
 
+                if (processedTitles.Count == 0) {
+                    btnUploadNew.Enabled = true;
+                    btnUploadNew.Text = "☁️ บันทึกและอัปโหลดเอกสารใหม่สู่ Cloud";
+                    MessageBox.Show("ไม่มีไฟล์ที่รองรับสำหรับอัปโหลด (อนุญาตเฉพาะ .xlsx, .xls, .docx, .doc, .pdf, .txt, .csv, .png, .jpg, .jpeg)", "ไฟล์ไม่รองรับ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 allDocuments.Sort((a, b) => {
                     int cmp = a.Order.CompareTo(b.Order);
                     return cmp != 0 ? cmp : string.Compare(a.Title, b.Title, StringComparison.OrdinalIgnoreCase);
                 });
 
+                EnsureAllDocsHaveBase64();
                 SaveCatalogLocally();
 
                 bool supabaseOk = false;
                 if (context.GetSupabaseEnabled()) {
                     try {
-                        var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey());
+                        var client = new SupabaseSyncClient(context.GetSupabaseUrl(), context.GetSupabaseKey(), context.TotalBeds);
                         string catalogPayload = SerializeDocumentsCatalog(allDocuments);
-                        supabaseOk = client.SaveBed(100, catalogPayload);
+                        supabaseOk = client.SaveRow100DocsJson(catalogPayload, uploader);
                         if (supabaseOk) {
                             string sumTitle = string.Join(", ", processedTitles);
                             client.SaveHistory(100, "อัปโหลดเอกสารวอร์ด (" + processedTitles.Count + " ไฟล์) โดย " + uploader, "รายการ: " + sumTitle);
@@ -4060,9 +4433,10 @@ namespace MedicalTextExpander {
                 lblNewFiles.Text = "(อัปโหลดเรียบร้อยแล้ว)";
                 chosenNewFilePaths.Clear();
 
+                string skippedNote = skippedUnsupported.Count > 0 ? ("\n- ข้ามไฟล์ที่ชนิดไม่รองรับ: " + string.Join(", ", skippedUnsupported)) : "";
                 string msg = string.Format("✅ บันทึกเอกสาร {0} รายการเรียบร้อยแล้ว!\n" +
                              "- บันทึกลงเครื่องและเทมเพลตประจำโปรแกรมแล้ว\n" +
-                             (supabaseOk ? "- ซิงค์ขึ้น Supabase Cloud สำเร็จ (เว็บ/มือถือจะได้รับเอกสารนี้ทันที)" : "- (Supabase ไม่ได้เปิดใช้งาน)"), processedTitles.Count);
+                             (supabaseOk ? "- ซิงค์ขึ้น Supabase Cloud สำเร็จ (เว็บ/มือถือจะได้รับเอกสารนี้ทันที)" : "- (Supabase ไม่ได้เปิดใช้งาน)") + skippedNote, processedTitles.Count);
                 MessageBox.Show(msg, "สำเร็จ", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             } catch (Exception ex) {
@@ -4078,13 +4452,18 @@ namespace MedicalTextExpander {
                 return;
             }
 
+            string safeDest = GetSafeDocPath(GetTemplatesDirectory(), selectedDoc.FileName);
+            if (string.IsNullOrEmpty(safeDest)) {
+                MessageBox.Show("ไม่สามารถเปิดไฟล์นี้ได้เนื่องจากชื่อไฟล์หรือชนิดไฟล์ไม่อยู่ในรายการที่อนุญาตเพื่อความปลอดภัย", "ความปลอดภัยเอกสาร", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             if (!selectedDoc.ExistsLocally) {
                 if (!string.IsNullOrEmpty(selectedDoc.Base64)) {
                     try {
                         byte[] bytes = Convert.FromBase64String(selectedDoc.Base64);
-                        string dest = Path.Combine(GetTemplatesDirectory(), selectedDoc.FileName);
-                        File.WriteAllBytes(dest, bytes);
-                        selectedDoc.LocalPath = dest;
+                        File.WriteAllBytes(safeDest, bytes);
+                        selectedDoc.LocalPath = safeDest;
                     } catch {}
                 } else {
                     if (!SyncDocumentsFromCloudManual()) {
@@ -4095,8 +4474,12 @@ namespace MedicalTextExpander {
             }
 
             try {
-                if (File.Exists(selectedDoc.LocalPath)) {
-                    Process.Start(selectedDoc.LocalPath);
+                string pathToOpen = GetSafeDocPath(GetTemplatesDirectory(), selectedDoc.FileName);
+                if (!string.IsNullOrEmpty(pathToOpen) && File.Exists(pathToOpen)) {
+                    using (Process p = Process.Start(pathToOpen)) { }
+                } else if (!string.IsNullOrEmpty(selectedDoc.LocalPath) && File.Exists(selectedDoc.LocalPath) &&
+                           AllowedDocExtensions.Contains(Path.GetExtension(selectedDoc.LocalPath))) {
+                    using (Process p = Process.Start(selectedDoc.LocalPath)) { }
                 } else {
                     MessageBox.Show("ไม่พบไฟล์เอกสารในเครื่อง: " + selectedDoc.FileName, "ไม่พบไฟล์", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
@@ -4111,12 +4494,17 @@ namespace MedicalTextExpander {
                 return;
             }
 
+            string safeDest = GetSafeDocPath(GetTemplatesDirectory(), selectedDoc.FileName);
+            if (string.IsNullOrEmpty(safeDest)) {
+                MessageBox.Show("ชื่อไฟล์หรือชนิดไฟล์ไม่อยู่ในรายการที่อนุญาต", "ความปลอดภัยเอกสาร", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             if (!selectedDoc.ExistsLocally && !string.IsNullOrEmpty(selectedDoc.Base64)) {
                 try {
                     byte[] bytes = Convert.FromBase64String(selectedDoc.Base64);
-                    string dest = Path.Combine(GetTemplatesDirectory(), selectedDoc.FileName);
-                    File.WriteAllBytes(dest, bytes);
-                    selectedDoc.LocalPath = dest;
+                    File.WriteAllBytes(safeDest, bytes);
+                    selectedDoc.LocalPath = safeDest;
                 } catch {}
             }
 
@@ -4125,7 +4513,7 @@ namespace MedicalTextExpander {
                 return;
             }
 
-            string fn = selectedDoc.FileName;
+            string fn = Path.GetFileName(safeDest);
             string ext = Path.GetExtension(fn).ToLower();
             string filter = "All Files (*.*)|*.*";
             if (ext == ".xlsx" || ext == ".xls") filter = "Excel Files (*.xlsx;*.xls)|*.xlsx;*.xls|All Files (*.*)|*.*";
@@ -4172,7 +4560,7 @@ namespace MedicalTextExpander {
                     return false;
                 }
 
-                Match mContent = Regex.Match(jsonMeta, @"""content""\s*:\s*""((?:\\""|[^""])*)""", RegexOptions.Singleline);
+                Match mContent = Regex.Match(jsonMeta, @"""content""\s*:\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
                 string catalogJson = mContent.Success ? SupabaseSyncClient.UnescapeJson(mContent.Groups[1].Value) : jsonMeta;
 
                 var cloudDocs = ParseDocumentsCatalog(catalogJson);
@@ -4182,26 +4570,24 @@ namespace MedicalTextExpander {
                 }
 
                 string templatesDir = GetTemplatesDirectory();
-                string setupTemplates = @"C:\Users\GORW01\Desktop\Medical_Text_Expander_Setup\templates";
-                if (!Directory.Exists(setupTemplates)) {
-                    try { Directory.CreateDirectory(setupTemplates); } catch {}
-                }
 
                 int filesSynced = 0;
                 foreach (var doc in cloudDocs) {
+                    string safeDest = GetSafeDocPath(templatesDir, doc.FileName);
+                    if (string.IsNullOrEmpty(safeDest)) continue;
+                    doc.FileName = Path.GetFileName(safeDest);
+                    doc.DownloadName = doc.FileName;
+
                     if (!string.IsNullOrEmpty(doc.Base64)) {
                         try {
                             byte[] bytes = Convert.FromBase64String(doc.Base64);
-                            string dest = Path.Combine(templatesDir, doc.FileName);
-                            File.WriteAllBytes(dest, bytes);
-                            doc.LocalPath = dest;
+                            File.WriteAllBytes(safeDest, bytes);
+                            doc.LocalPath = safeDest;
                             doc.Size = bytes.Length;
 
-                            if (Directory.Exists(setupTemplates)) {
-                                try { File.WriteAllBytes(Path.Combine(setupTemplates, doc.FileName), bytes); } catch {}
-                            }
-
-                            if (doc.FileName.IndexOf("IO", StringComparison.OrdinalIgnoreCase) >= 0) {
+                            string ext = Path.GetExtension(safeDest);
+                            if (doc.FileName.IndexOf("IO", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                (ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) || ext.Equals(".xls", StringComparison.OrdinalIgnoreCase))) {
                                 File.WriteAllBytes(Path.Combine(templatesDir, "แบบฟอร์ม_IO.xlsx"), bytes);
                                 File.WriteAllBytes(Path.Combine(templatesDir, "IO_Template.xlsx"), bytes);
                             }
@@ -4248,11 +4634,6 @@ namespace MedicalTextExpander {
                 string catPath = Path.Combine(dir, "catalog.json");
                 string json = SerializeDocumentsCatalog(allDocuments);
                 File.WriteAllText(catPath, json, Encoding.UTF8);
-
-                string setupDir = @"C:\Users\GORW01\Desktop\Medical_Text_Expander_Setup\templates";
-                if (Directory.Exists(setupDir)) {
-                    File.WriteAllText(Path.Combine(setupDir, "catalog.json"), json, Encoding.UTF8);
-                }
             } catch (Exception ex) {
                 Debug.WriteLine("SaveCatalogLocally warning: " + ex.Message);
             }
@@ -4279,8 +4660,8 @@ namespace MedicalTextExpander {
                 item.Title = !string.IsNullOrEmpty(title) ? title : fn;
                 item.Category = ExtractJsonProp(objStr, "category");
                 if (string.IsNullOrEmpty(item.Category)) item.Category = "แบบฟอร์มบันทึกทางการพยาบาล";
-                item.FileName = fn;
-                item.DownloadName = ExtractJsonProp(objStr, "download_name");
+                item.FileName = Path.GetFileName(fn ?? "");
+                item.DownloadName = Path.GetFileName(ExtractJsonProp(objStr, "download_name") ?? "");
                 if (string.IsNullOrEmpty(item.DownloadName)) item.DownloadName = item.FileName;
                 item.FileType = ExtractJsonProp(objStr, "file_type");
                 item.UpdatedAt = ExtractJsonProp(objStr, "updated_at");
@@ -4318,7 +4699,7 @@ namespace MedicalTextExpander {
 
         private static string ExtractJsonProp(string objJson, string propName) {
             if (string.IsNullOrEmpty(objJson)) return "";
-            Match m = Regex.Match(objJson, @"""" + Regex.Escape(propName) + @"""\s*:\s*""((?:\\""|[^""])*)""", RegexOptions.Singleline);
+            Match m = Regex.Match(objJson, @"""" + Regex.Escape(propName) + @"""\s*:\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
             if (m.Success) {
                 return SupabaseSyncClient.UnescapeJson(m.Groups[1].Value);
             }
@@ -4442,7 +4823,7 @@ namespace MedicalTextExpander {
                     "<p style=\"font-size:12px; color:#94a3b8; border-top:1px solid #f1f5f9; padding-top:12px; margin-top:20px;\">หากคุณไม่ได้ส่งคำขอนี้ โปรดเพิกเฉยต่ออีเมลฉบับนี้ รหัสผ่านเดิมของคุณจะยังคงปลอดภัย</p>" +
                     "</div>" +
                     "</div>",
-                    SupabaseSyncClient.EscapeJson(toName ?? "ผู้ใช้งาน"),
+                    System.Security.SecurityElement.Escape(toName ?? "ผู้ใช้งาน"),
                     otp
                 );
 
@@ -4541,6 +4922,11 @@ namespace MedicalTextExpander {
         private string activeOtpUsername = "";
         private string activeOtpCode = "";
         private DateTime activeOtpExpiresAt = DateTime.MinValue;
+        private int activeOtpFailedAttempts = 0;
+
+        public void SetSupabaseClient(SupabaseSyncClient client) {
+            supabase = client;
+        }
 
         public event Action<WardUserItem> OnUserLoggedIn;
         public event Action<int, string, string> OnWorkspaceChanged;
@@ -4584,6 +4970,10 @@ namespace MedicalTextExpander {
         }
 
         public void LoadCatalog() {
+            LoadCatalog(true);
+        }
+
+        public void LoadCatalog(bool applyWardConfig) {
             string json = "";
             if (supabase != null && supabase.IsEnabled) {
                 try {
@@ -4593,7 +4983,7 @@ namespace MedicalTextExpander {
             if (!string.IsNullOrEmpty(json) && json.Contains("\"users\"")) {
                 var loaded = ParseUsersCatalog(json);
                 ParseEmailConfigFromJson(json);
-                ParseWardConfigFromJson(json);
+                if (applyWardConfig) ParseWardConfigFromJson(json);
                 if (loaded != null && loaded.Count > 0) {
                     lock (userLock) {
                         users = loaded;
@@ -4605,7 +4995,7 @@ namespace MedicalTextExpander {
                     string localJson = BedNotesManager.ReadFileSafe(catalogFilePath);
                     var loaded = ParseUsersCatalog(localJson);
                     ParseEmailConfigFromJson(localJson);
-                    ParseWardConfigFromJson(localJson);
+                    if (applyWardConfig) ParseWardConfigFromJson(localJson);
                     if (loaded != null && loaded.Count > 0) {
                         lock (userLock) {
                             users = loaded;
@@ -4707,6 +5097,9 @@ namespace MedicalTextExpander {
                 error = "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน";
                 return false;
             }
+            // Refresh Row 101 first so stale clients never clobber ward_config.total_beds back to 30
+            LoadCatalog(true);
+
             string uName = username.Trim().ToLowerInvariant();
             WardUserItem match = null;
             lock (userLock) {
@@ -4725,14 +5118,14 @@ namespace MedicalTextExpander {
             string hash = HashPassword(password);
             bool passValid = string.Equals(match.PasswordHash, hash, StringComparison.OrdinalIgnoreCase);
 
-            // Flexible admin master password fallback: allow current hash, 9844, or admin
+            // Ward emergency Master PIN fallback for Admin (never mutates stored password_hash in Row 101)
             if (!passValid && match.Role == "admin") {
                 string hash9844 = HashPassword("9844");
                 string hashAdmin = HashPassword("admin");
                 if (string.Equals(hash, hash9844, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(hash, hashAdmin, StringComparison.OrdinalIgnoreCase)) {
+                    string.Equals(hash, hashAdmin, StringComparison.OrdinalIgnoreCase) ||
+                    (context != null && context.VerifyAdminPassword(password))) {
                     passValid = true;
-                    match.PasswordHash = hash; // synchronize to entered admin password
                 }
             }
 
@@ -5099,12 +5492,8 @@ namespace MedicalTextExpander {
                 return false;
             }
 
-            // Generate 6-digit OTP
-            Random rnd = new Random();
-            string otp = rnd.Next(100000, 999999).ToString();
-            activeOtpUsername = match.Username;
-            activeOtpCode = otp;
-            activeOtpExpiresAt = DateTime.UtcNow.AddMinutes(10);
+            // Generate cryptographically secure 6-digit OTP (100000..999999)
+            string otp = GenerateSecureOtp6();
 
             string sendErr;
             if (!EmailOtpService.SendOtpEmail(apiKey, EmailSender, match.Email, match.DisplayName, otp, out sendErr)) {
@@ -5112,8 +5501,29 @@ namespace MedicalTextExpander {
                 return false;
             }
 
+            // Store active OTP only AFTER email send succeeds
+            activeOtpUsername = match.Username;
+            activeOtpCode = otp;
+            activeOtpExpiresAt = DateTime.UtcNow.AddMinutes(10);
+            activeOtpFailedAttempts = 0;
+
             maskedEmail = EmailOtpService.MaskEmail(match.Email);
             return true;
+        }
+
+        private static string GenerateSecureOtp6() {
+            using (RNGCryptoServiceProvider rng = new RNGCryptoServiceProvider()) {
+                byte[] buf = new byte[4];
+                const uint range = 900000;
+                const uint limit = uint.MaxValue - (uint.MaxValue % range);
+                while (true) {
+                    rng.GetBytes(buf);
+                    uint val = BitConverter.ToUInt32(buf, 0);
+                    if (val < limit) {
+                        return (100000 + (val % range)).ToString("D6");
+                    }
+                }
+            }
         }
 
         public bool VerifyOtpAndResetPassword(string username, string otp, string newPassword, out string error) {
@@ -5132,18 +5542,29 @@ namespace MedicalTextExpander {
             }
 
             string uName = username.Trim().ToLowerInvariant();
-            if (!string.Equals(activeOtpUsername, uName, StringComparison.OrdinalIgnoreCase)) {
+            if (string.IsNullOrEmpty(activeOtpCode) || !string.Equals(activeOtpUsername, uName, StringComparison.OrdinalIgnoreCase)) {
                 error = "เซสชัน OTP ไม่ตรงกับผู้ใช้งานนี้ กรุณากดส่งรหัส OTP ใหม่อีกครั้ง";
                 return false;
             }
 
             if (DateTime.UtcNow > activeOtpExpiresAt) {
+                activeOtpCode = "";
+                activeOtpUsername = "";
+                activeOtpFailedAttempts = 0;
                 error = "รหัส OTP หมดอายุการใช้งานแล้ว (เกิน 10 นาที) กรุณากดส่งรหัส OTP ใหม่อีกครั้ง";
                 return false;
             }
 
             if (!string.Equals(activeOtpCode, otp.Trim())) {
-                error = "รหัส OTP ไม่ถูกต้อง กรุณาตรวจสอบรหัสในอีเมลอีกครั้ง";
+                activeOtpFailedAttempts++;
+                if (activeOtpFailedAttempts >= 5) {
+                    activeOtpCode = "";
+                    activeOtpUsername = "";
+                    activeOtpFailedAttempts = 0;
+                    error = "กรอกรหัส OTP ผิดเกิน 5 ครั้ง ระบบยกเลิกรหัส OTP เดิมเพื่อความปลอดภัย กรุณากดส่งรหัส OTP ใหม่";
+                    return false;
+                }
+                error = string.Format("รหัส OTP ไม่ถูกต้อง (เหลือโอกาสอีก {0} ครั้ง) กรุณาตรวจสอบรหัสในอีเมลอีกครั้ง", 5 - activeOtpFailedAttempts);
                 return false;
             }
 
@@ -5164,6 +5585,7 @@ namespace MedicalTextExpander {
 
             activeOtpCode = "";
             activeOtpUsername = "";
+            activeOtpFailedAttempts = 0;
 
             SaveCatalogInternal();
 
@@ -5315,7 +5737,7 @@ namespace MedicalTextExpander {
 
         private static string ExtractJsonProp(string objJson, string propName) {
             if (string.IsNullOrEmpty(objJson)) return "";
-            Match m = Regex.Match(objJson, @"""" + Regex.Escape(propName) + @"""\s*:\s*""((?:\\""|[^""])*)""", RegexOptions.Singleline);
+            Match m = Regex.Match(objJson, @"""" + Regex.Escape(propName) + @"""\s*:\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
             if (m.Success) {
                 return SupabaseSyncClient.UnescapeJson(m.Groups[1].Value);
             }
@@ -6493,8 +6915,9 @@ namespace MedicalTextExpander {
                 Height = 65,
                 BackColor = Color.FromArgb(241, 245, 249)
             };
+            int totalBedsCount = (context != null) ? context.TotalBeds : 30;
             var lblInfo = new Label {
-                Text = "ℹ️ หมายเหตุ: ผู้ใช้แอดมิน (admin) ครอบครองข้อมูลเตียง 1-30 หลักของวอร์ด ส่วนผู้ใช้อื่นจะมีเตียง 1-30 แยกของตนเอง",
+                Text = string.Format("ℹ️ หมายเหตุ: ผู้ใช้แอดมิน (admin) ครอบครองข้อมูลเตียง 1-{0} หลักของวอร์ด ส่วนผู้ใช้อื่นจะมีเตียง 1-{0} แยกของตนเอง", totalBedsCount),
                 Font = new Font("Leelawadee UI", 8.5f),
                 ForeColor = Color.FromArgb(100, 116, 139),
                 Location = new Point(14, 10),
@@ -6530,7 +6953,8 @@ namespace MedicalTextExpander {
                 lvi.SubItems.Add(u.DisplayName);
                 lvi.SubItems.Add(string.IsNullOrEmpty(u.Email) ? "-" : u.Email);
                 lvi.SubItems.Add(u.Role == "admin" ? "👑 ผู้ดูแลระบบ" : "👩‍⚕️ พยาบาล/ผู้ใช้");
-                lvi.SubItems.Add(u.UserSlot == 0 ? "เตียง 1-30 (หลัก)" : string.Format("ชุด {0} (เตียง 1-30)", u.UserSlot));
+                int totalBedsCount = (context != null) ? context.TotalBeds : 30;
+                lvi.SubItems.Add(u.UserSlot == 0 ? string.Format("เตียง 1-{0} (หลัก)", totalBedsCount) : string.Format("ชุด {0} (เตียง 1-{1})", u.UserSlot, totalBedsCount));
                 lvi.SubItems.Add(u.IsActive ? "🟢 ใช้งานได้" : "🔴 ปิดการใช้งาน");
                 lvi.SubItems.Add(u.RegisteredVia == "admin" ? "🛠️ แอดมินสร้าง" : "📝 ลงทะเบียนเอง");
                 string lastLogin = "-";
@@ -7076,6 +7500,8 @@ namespace MedicalTextExpander {
         private System.Windows.Forms.Timer autoSaveTimer;
         private System.Windows.Forms.Timer reminderBlinkTimer;
         private bool isBlinkPhase = false;
+        private bool hadActiveReminders = false;
+        private bool isInitialized = false;
         private bool isDirty = false;
         private bool isSuppressingEvents = false;
         private IntPtr lastActiveWindow = IntPtr.Zero;
@@ -7088,6 +7514,10 @@ namespace MedicalTextExpander {
         private static readonly Font FontBedBold8 = new Font("Segoe UI", 8f, FontStyle.Bold);
         private static readonly Font FontBedBold85 = new Font("Segoe UI", 8.5f, FontStyle.Bold);
         private static readonly Font FontBedRegular8 = new Font("Segoe UI", 8f, FontStyle.Regular);
+        private static readonly Font FontTitleBold11 = new Font("Leelawadee UI", 11f, FontStyle.Bold);
+        private static readonly Font FontStatus825 = new Font("Leelawadee UI", 8.25f);
+        private static readonly Font FontMenu95 = new Font("Leelawadee UI", 9.5f);
+        private static readonly Font FontMenu95Bold = new Font("Segoe UI", 9.5f, FontStyle.Bold);
 
         private SplitContainer split;
         private Panel pnlTop;
@@ -7188,7 +7618,8 @@ namespace MedicalTextExpander {
         }
 
         private void InitializeUI() {
-            this.Text = "🛏️ บันทึกข้อมูลผู้ป่วยรายเตียง (Bed Notes 1-30) v" + AppUpdater.CurrentVersion + " - ใช้ซ้ำใน Nurse Note & ซิงค์ทั้งวอร์ด (F7)";
+            int initTotalBeds = (context != null) ? context.TotalBeds : 30;
+            this.Text = string.Format("🛏️ บันทึกข้อมูลผู้ป่วยรายเตียง (Bed Notes 1-{0}) v{1} - ใช้ซ้ำใน Nurse Note & ซิงค์ทั้งวอร์ด (F7)", initTotalBeds, AppUpdater.CurrentVersion);
             this.Size = new Size(960, 680);
             this.MinimumSize = new Size(640, 440);
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -7209,9 +7640,9 @@ namespace MedicalTextExpander {
             pnlTop.BackColor = Color.FromArgb(13, 148, 136); // Medical Teal
 
             lblAppTitle = new Label();
-            lblAppTitle.Text = "🛏️ ข้อมูลรายเตียง 1-30 v" + AppUpdater.CurrentVersion;
+            lblAppTitle.Text = string.Format("🛏️ ข้อมูลรายเตียง 1-{0} v{1}", initTotalBeds, AppUpdater.CurrentVersion);
             lblAppTitle.ForeColor = Color.White;
-            lblAppTitle.Font = new Font("Leelawadee UI", 11f, FontStyle.Bold);
+            lblAppTitle.Font = FontTitleBold11;
             lblAppTitle.Location = new Point(12, 7);
             lblAppTitle.AutoSize = true;
             pnlTop.Controls.Add(lblAppTitle);
@@ -7219,7 +7650,7 @@ namespace MedicalTextExpander {
             lblNetworkStatus = new Label();
             lblNetworkStatus.Text = manager.StatusText;
             lblNetworkStatus.ForeColor = Color.FromArgb(204, 251, 241);
-            lblNetworkStatus.Font = new Font("Leelawadee UI", 8.25f);
+            lblNetworkStatus.Font = FontStatus825;
             lblNetworkStatus.Location = new Point(13, 31);
             lblNetworkStatus.AutoSize = true;
             lblNetworkStatus.Cursor = Cursors.Hand;
@@ -7236,8 +7667,9 @@ namespace MedicalTextExpander {
             btnMobilePortal.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
             btnMobilePortal.Cursor = Cursors.Hand;
             btnMobilePortal.Click += (s, e) => {
-                var dlg = new MobilePortalDialog();
-                dlg.ShowDialog(this);
+                using (var dlg = new MobilePortalDialog()) {
+                    dlg.ShowDialog(this);
+                }
             };
             pnlTop.Controls.Add(btnMobilePortal);
 
@@ -7251,8 +7683,9 @@ namespace MedicalTextExpander {
             btnIoTemplate.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             btnIoTemplate.Cursor = Cursors.Hand;
             btnIoTemplate.Click += (s, e) => {
-                var dlg = new WardDocumentCenterDialog(context);
-                dlg.ShowDialog(this);
+                using (var dlg = new WardDocumentCenterDialog(context)) {
+                    dlg.ShowDialog(this);
+                }
             };
             pnlTop.Controls.Add(btnIoTemplate);
 
@@ -7372,6 +7805,7 @@ namespace MedicalTextExpander {
             btnBackToMyWorkspace.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
             btnBackToMyWorkspace.Cursor = Cursors.Hand;
             btnBackToMyWorkspace.Click += (s, e) => {
+                FlushSave();
                 if (context != null && context.UserManager != null) context.UserManager.ResetToMyWorkspace();
             };
 
@@ -7603,7 +8037,7 @@ namespace MedicalTextExpander {
             pnlQuickButtons.Controls.Add(lblQuick);
 
             Button btnDarCatalog = new Button();
-            btnDarCatalog.Text = "📋 คลังข้อวินิจฉัย/DAR (121 เทมเพลต)";
+            btnDarCatalog.Text = "📋 คลังข้อวินิจฉัย/DAR (142 เทมเพลต)";
             btnDarCatalog.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             btnDarCatalog.BackColor = Color.FromArgb(13, 148, 136);
             btnDarCatalog.ForeColor = Color.White;
@@ -7762,11 +8196,14 @@ namespace MedicalTextExpander {
                 FlushSave();
             };
 
-            // Reminder alert & blink timer (1000ms)
+            // Reminder alert & blink timer (1000ms) - skip full bed refresh when 0 active reminders
             reminderBlinkTimer = new System.Windows.Forms.Timer();
             reminderBlinkTimer.Interval = 1000;
             reminderBlinkTimer.Tick += (s, e) => {
                 if (!this.Visible) return;
+                bool hasActive = (context != null && context.ReminderManager != null && context.ReminderManager.GetActive().Count > 0);
+                if (!hasActive && !hadActiveReminders) return;
+                hadActiveReminders = hasActive;
                 isBlinkPhase = !isBlinkPhase;
                 RefreshAllBedButtons();
             };
@@ -7812,6 +8249,7 @@ namespace MedicalTextExpander {
 
             ApplyFontSize();
             SelectBed(1);
+            isInitialized = true;
 
             SetSafeSplitterDistance(205);
             UpdateBedButtonSizes();
@@ -7820,8 +8258,18 @@ namespace MedicalTextExpander {
             RepositionNoteHeaderControls();
         }
 
+        protected override void Dispose(bool disposing) {
+            if (disposing) {
+                try { if (autoSaveTimer != null) autoSaveTimer.Dispose(); } catch {}
+                try { if (reminderBlinkTimer != null) reminderBlinkTimer.Dispose(); } catch {}
+                try { if (idleCheckTimer != null) idleCheckTimer.Dispose(); } catch {}
+                try { if (bedToolTip != null) bedToolTip.Dispose(); } catch {}
+            }
+            base.Dispose(disposing);
+        }
+
         private void IdleCheckTimer_Tick(object sender, EventArgs e) {
-            if (context == null || context.IdleTimeoutMinutes <= 0) {
+            if (context == null || context.IdleTimeoutMinutes <= 0 || context.UserManager == null || context.UserManager.CurrentUser == null) {
                 if (pnlTimeoutWarning != null && pnlTimeoutWarning.Visible) {
                     pnlTimeoutWarning.Visible = false;
                 }
@@ -7876,13 +8324,26 @@ namespace MedicalTextExpander {
         private void BuildBedButtons() {
             if (flowBeds == null) return;
             flowBeds.SuspendLayout();
+            var oldControls = new List<Control>();
+            foreach (Control c in flowBeds.Controls) oldControls.Add(c);
             flowBeds.Controls.Clear();
+            foreach (Control c in oldControls) {
+                try {
+                    if (c.ContextMenuStrip != null) {
+                        var cms = c.ContextMenuStrip;
+                        c.ContextMenuStrip = null;
+                        cms.Dispose();
+                    }
+                    c.Dispose();
+                } catch {}
+            }
             int total = (context != null) ? context.TotalBeds : 30;
             if (bedButtons.Length <= total) {
                 Array.Resize(ref bedButtons, total + 5);
             }
             for (int i = 0; i < bedButtons.Length; i++) bedButtons[i] = null;
 
+            this.Text = string.Format("🛏️ บันทึกข้อมูลผู้ป่วยรายเตียง (Bed Notes 1-{0}) v{1} - ใช้ซ้ำใน Nurse Note & ซิงค์ทั้งวอร์ด (F7)", total, AppUpdater.CurrentVersion);
             if (lblListTitle != null) {
                 lblListTitle.Text = string.Format("หมายเลขเตียง 1 - {0}:", total);
             }
@@ -7972,8 +8433,12 @@ namespace MedicalTextExpander {
             UpdateBedButtonSizes();
             RefreshAllBedButtons();
             if (txtNote != null) {
-                if (currentBed > total) currentBed = 1;
-                SelectBed(currentBed);
+                if (currentBed > total) {
+                    currentBed = 1;
+                    SelectBed(currentBed);
+                } else if (!isInitialized) {
+                    SelectBed(currentBed);
+                }
             }
         }
 
@@ -8021,11 +8486,11 @@ namespace MedicalTextExpander {
             // 1. App Title & Cloud Status (Left)
             if (lblAppTitle != null) {
                 lblAppTitle.Text = (w < 820) ? string.Format("🛏️ เตียง 1-{0} v{1}", totalBeds, AppUpdater.CurrentVersion) : string.Format("🛏️ ข้อมูลรายเตียง 1-{0} v{1}", totalBeds, AppUpdater.CurrentVersion);
-                lblAppTitle.Font = new Font("Leelawadee UI", 11f, FontStyle.Bold);
+                if (lblAppTitle.Font != FontTitleBold11) lblAppTitle.Font = FontTitleBold11;
                 lblAppTitle.Location = new Point(12, 7);
             }
             if (lblNetworkStatus != null) {
-                lblNetworkStatus.Font = new Font("Leelawadee UI", 8.25f);
+                if (lblNetworkStatus.Font != FontStatus825) lblNetworkStatus.Font = FontStatus825;
                 lblNetworkStatus.Location = new Point(13, 31);
                 UpdateNetworkStatusDisplay();
             }
@@ -8328,7 +8793,13 @@ namespace MedicalTextExpander {
 
         private void ShowUserMenu() {
             var menu = new ContextMenuStrip();
-            menu.Font = new Font("Leelawadee UI", 9.5f);
+            menu.Font = FontMenu95;
+            menu.Closed += (s, e) => {
+                var m = s as ContextMenuStrip;
+                if (m != null && !this.IsDisposed && this.IsHandleCreated) {
+                    this.BeginInvoke(new Action(() => { try { m.Dispose(); } catch {} }));
+                }
+            };
             if (context != null && context.UserManager != null && context.UserManager.IsAdminLoggedIn) {
                 menu.Items.Add("👥 จัดการบัญชีผู้ใช้และสิทธิ์ (Admin)", null, (s, e) => context.ShowUserManagement(this));
                 menu.Items.Add("⚙️ ตั้งค่าระบบ Cloud & ความปลอดภัย (Admin)", null, (s, e) => context.ShowSyncSettings(this));
@@ -8384,6 +8855,7 @@ namespace MedicalTextExpander {
             var list = context.UserManager.GetAllUsers();
             if (idx >= 0 && idx < list.Count) {
                 var selectedUser = list[idx];
+                FlushSave();
                 context.UserManager.SwitchWorkspace(selectedUser.Username);
             }
         }
@@ -8442,7 +8914,11 @@ namespace MedicalTextExpander {
                 } catch {
                     f = new Font("Segoe UI", currentFontSize, FontStyle.Regular);
                 }
+                Font oldFont = txtNote.Font;
                 txtNote.Font = f;
+                if (oldFont != null && oldFont != this.Font && oldFont != f) {
+                    try { oldFont.Dispose(); } catch {}
+                }
             } catch {}
         }
 
@@ -8628,7 +9104,7 @@ namespace MedicalTextExpander {
         private void TxtNote_TextChanged(object sender, EventArgs e) {
             if (isSuppressingEvents) return;
 
-            if (txtNote.Text != null && txtNote.Text.Replace("\r\n", "").Contains("\n")) {
+            if (txtNote.Text != null && txtNote.Text.Replace("\r\n", "").IndexOfAny(new char[] { '\r', '\n' }) >= 0) {
                 int selStart = txtNote.SelectionStart;
                 isSuppressingEvents = true;
                 txtNote.Text = BedNotesManager.NormalizeNewlines(txtNote.Text);
@@ -8650,7 +9126,7 @@ namespace MedicalTextExpander {
             if (txtNote == null || lblCharCount == null) return;
             string text = txtNote.Text ?? string.Empty;
             int chars = text.Length;
-            int lines = text.Split(new char[] { '\n' }).Length;
+            int lines = string.IsNullOrEmpty(text) ? 0 : text.Split(new char[] { '\n' }).Length;
             lblCharCount.Text = string.Format("{0} ตัวอักษร | {1} บรรทัด", chars, lines);
             RepositionNoteHeaderControls();
         }
@@ -8722,8 +9198,9 @@ namespace MedicalTextExpander {
             btn.AutoSize = true;
             btn.Margin = new Padding(2, 1, 2, 1);
             btn.Cursor = Cursors.Hand;
-            ToolTip tt = new ToolTip();
-            tt.SetToolTip(btn, string.Format("คลิกเพื่อดูตัวอย่าง/เลือกคัดลอกข้อวินิจฉัย {0} ({1})", title, shortcut));
+            if (bedToolTip != null) {
+                bedToolTip.SetToolTip(btn, string.Format("คลิกเพื่อดูตัวอย่าง/เลือกคัดลอกข้อวินิจฉัย {0} ({1})", title, shortcut));
+            }
             btn.Click += (s, e) => {
                 List<TemplateItem> tpls = context.GetTemplates();
                 TemplateItem match = null;
@@ -8748,7 +9225,13 @@ namespace MedicalTextExpander {
 
         private void ShowTemplatesDropdown(Button anchor) {
             ContextMenuStrip cms = new ContextMenuStrip();
-            cms.Font = new Font("Segoe UI", 9.5f);
+            cms.Font = FontMenu95;
+            cms.Closed += (s, e) => {
+                var m = s as ContextMenuStrip;
+                if (m != null && !this.IsDisposed && this.IsHandleCreated) {
+                    this.BeginInvoke(new Action(() => { try { m.Dispose(); } catch {} }));
+                }
+            };
             List<TemplateItem> tpls = context.GetTemplates();
 
             Dictionary<string, List<TemplateItem>> groups = new Dictionary<string, List<TemplateItem>>();
@@ -8776,7 +9259,13 @@ namespace MedicalTextExpander {
 
         private void ShowQuickRemindDropdown(Button anchor) {
             ContextMenuStrip cms = new ContextMenuStrip();
-            cms.Font = new Font("Segoe UI", 9.5f);
+            cms.Font = FontMenu95;
+            cms.Closed += (s, e) => {
+                var m = s as ContextMenuStrip;
+                if (m != null && !this.IsDisposed && this.IsHandleCreated) {
+                    this.BeginInvoke(new Action(() => { try { m.Dispose(); } catch {} }));
+                }
+            };
 
             cms.Items.Add(string.Format("⏰ ตั้งเตือนด่วนสำหรับ 'เตียง {0}':", currentBed)).Enabled = false;
             cms.Items.Add("-");
@@ -8790,7 +9279,7 @@ namespace MedicalTextExpander {
                 }
                 if (bedReminders.Count > 0) {
                     ToolStripMenuItem mnuExisting = new ToolStripMenuItem(string.Format("📝 รายการที่รอเตือนของเตียงนี้ ({0}) ▼", bedReminders.Count));
-                    mnuExisting.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                    mnuExisting.Font = FontMenu95Bold;
                     foreach (WardReminderItem it in bedReminders) {
                         WardReminderItem closureItem = it;
                         string itemText = string.Format("✏️ {0} ({1:D2}:{2:D2} น. - {3})", 
@@ -9884,7 +10373,7 @@ namespace MedicalTextExpander {
             pnlTop.Controls.Add(txtSearch);
 
             lblSearchCount = new Label();
-            lblSearchCount.Text = "121 เทมเพลต";
+            lblSearchCount.Text = string.Format("{0} เทมเพลต", (context != null && context.GetTemplates() != null) ? context.GetTemplates().Count : 142);
             lblSearchCount.ForeColor = Color.FromArgb(204, 251, 241);
             lblSearchCount.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             lblSearchCount.AutoSize = true;
@@ -9948,7 +10437,10 @@ namespace MedicalTextExpander {
             pnlCategories.BackColor = Color.FromArgb(241, 245, 249);
             pnlCategories.Padding = new Padding(10, 5, 10, 5);
 
-            AddCategoryButton("all", "ทั้งหมด (121)");
+            AddCategoryButton("all", string.Format("ทั้งหมด ({0})", (context != null && context.GetTemplates() != null && context.GetTemplates().Count > 0) ? context.GetTemplates().Count : 142));
+            AddCategoryButton("rehab", "[เวชศาสตร์ฟื้นฟู] Rehab / กลืน / SCI");
+            AddCategoryButton("dialysis", "[ล้างไต/โรคไต] HD / CAPD / IDH");
+            AddCategoryButton("contrast", "[สารทึบแสง/รังสี] Contrast / Rad");
             AddCategoryButton("boneca", "[มะเร็ง/ฉายแสง] Bone Ca / RT");
             AddCategoryButton("palliative", "[ระยะสุดท้าย] Palliative / Comfort");
             AddCategoryButton("neuro", "[ระบบประสาท] Stroke / ICP / Seizure");
@@ -10142,7 +10634,8 @@ namespace MedicalTextExpander {
             cboTargetBed.DropDownStyle = ComboBoxStyle.DropDownList;
             cboTargetBed.Width = 85;
             cboTargetBed.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            for (int b = 1; b <= 30; b++) {
+            int maxBedsPal = (context != null) ? context.TotalBeds : 30;
+            for (int b = 1; b <= maxBedsPal; b++) {
                 cboTargetBed.Items.Add(string.Format("เตียง {0:D2}", b));
             }
             cboTargetBed.SelectedIndex = 0;
@@ -10533,12 +11026,22 @@ namespace MedicalTextExpander {
                 lastActiveWindow = fg;
             }
 
+            int maxBeds = (context != null) ? context.TotalBeds : 30;
+            if (cboTargetBed != null && cboTargetBed.Items.Count != maxBeds) {
+                cboTargetBed.Items.Clear();
+                for (int b = 1; b <= maxBeds; b++) {
+                    cboTargetBed.Items.Add(string.Format("เตียง {0:D2}", b));
+                }
+                if (cboTargetBed.Items.Count > 0) cboTargetBed.SelectedIndex = 0;
+            }
+
             if (targetBed > 0) {
+                if (targetBed > maxBeds) targetBed = 1;
                 lblTargetBedTop.Text = string.Format("เตียง {0:D2}", targetBed);
                 lblTargetBedTop.Visible = true;
                 btnInsertToBed.Text = string.Format("แทรกเตียง {0:D2}", targetBed);
                 btnReplaceBed.Text = string.Format("แทนที่เตียง {0:D2}", targetBed);
-                if (cboTargetBed != null && targetBed >= 1 && targetBed <= 30) {
+                if (cboTargetBed != null && targetBed >= 1 && targetBed <= maxBeds) {
                     cboTargetBed.SelectedIndex = targetBed - 1;
                 }
             } else {
@@ -10569,6 +11072,9 @@ namespace MedicalTextExpander {
             string c = item.Category.ToLower();
             string s = item.Shortcut.ToLower();
 
+            if (catKey == "rehab") return c.Contains("22.") || c.Contains("rehab") || c.Contains("ฟื้นฟู") || s == ".scirehab" || s == ".dysphagia" || s == ".neurobladder" || s == ".spasticity" || s == ".cardiopulmrehab" || s == ".prosthrehab" || s == ".strokerehab";
+            if (catKey == "dialysis") return c.Contains("23.") || c.Contains("dialysis") || c.Contains("ล้างไต") || c.Contains("ฟอกเลือด") || s == ".hdprepost" || s == ".vascaccess" || s == ".idh" || s == ".dds" || s == ".capd" || s == ".pdperitonitis" || s == ".uremia" || s == ".hd" || s == ".ckd" || s == ".aki";
+            if (catKey == "contrast") return c.Contains("21.") || c.Contains("contrast") || c.Contains("สารทึบแสง") || s == ".contrastcare" || s == ".postradcare";
             if (catKey == "boneca") return c.Contains("20.") || c.Contains("bone cancer") || c.Contains("มะเร็งกระดูก") || c.Contains("ฉายแสง") || c.Contains("radiotherapy") || s == ".boneca" || s == ".pathofx" || s == ".hypercamal" || s == ".radiotherapy" || s == ".radskin" || s == ".painflare" || s == ".mscc" || s == ".radfatigue";
             if (catKey == "palliative") return c.Contains("16.") || c.Contains("palliative") || c.Contains("ระยะสุดท้าย") || c.Contains("ประคับประคอง") || s == ".palliative" || s == ".terminalpain" || s == ".deathrattle" || s == ".terminaldyspnea" || s == ".deliriumpalliative" || s == ".postmortem";
             if (catKey == "neuro") return c.Contains("17.") || c.Contains("neuro") || c.Contains("ระบบประสาท") || c.Contains("สมอง") || s == ".icp" || s == ".seizure" || s == ".gcsdrop" || s == ".tbi" || s == ".sci" || s == ".delirium" || s == ".stroke";
@@ -11196,7 +11702,7 @@ namespace MedicalTextExpander {
             grpCloudTpl.ForeColor = Color.FromArgb(30, 64, 175);
 
             Label lblCloudNotice = new Label();
-            lblCloudNotice.Text = "ℹ️ ระบบได้ยกเลิกการแชร์ผ่านโฟลเดอร์วงแลน (\\192.168.134.1) แล้วอย่างถาวร\nเทมเพลต 118 หัวข้อและข้อมูลเตียงจะเชื่อมต่อผ่านระบบ Supabase Cloud ปลอดภัยและรวดเร็วกว่า";
+            lblCloudNotice.Text = "ℹ️ ระบบได้ยกเลิกการแชร์ผ่านโฟลเดอร์วงแลน (\\192.168.134.1) แล้วอย่างถาวร\nเทมเพลต 142 หัวข้อและข้อมูลเตียงจะเชื่อมต่อผ่านระบบ Supabase Cloud ปลอดภัยและรวดเร็วกว่า";
             lblCloudNotice.Location = new Point(16, 24);
             lblCloudNotice.Size = new Size(570, 38);
             lblCloudNotice.Font = new Font("Segoe UI", 9f);
@@ -11204,7 +11710,7 @@ namespace MedicalTextExpander {
             grpCloudTpl.Controls.Add(lblCloudNotice);
 
             Button btnSyncTplNow = new Button();
-            btnSyncTplNow.Text = "☁️ ซิงค์คลัง 121 เทมเพลตจาก Cloud ทันที";
+            btnSyncTplNow.Text = "☁️ ซิงค์คลัง 142 เทมเพลตจาก Cloud ทันที";
             btnSyncTplNow.Location = new Point(16, 66);
             btnSyncTplNow.Size = new Size(320, 36);
             btnSyncTplNow.BackColor = Color.FromArgb(238, 242, 255);
@@ -11248,7 +11754,7 @@ namespace MedicalTextExpander {
             grpCloudTpl.Controls.Add(btnUploadTplNow);
 
             Label lblTplCount = new Label();
-            lblTplCount.Text = "📊 สถานะปัจจุบันในเครื่องนี้: " + context.GetTemplates().Count + " เทมเพลต (รวมหมวด 20 มะเร็งกระดูก & ฉายแสง)";
+            lblTplCount.Text = "📊 สถานะปัจจุบันในเครื่องนี้: " + context.GetTemplates().Count + " เทมเพลต (24 หมวด: ฟื้นฟูสภาพ, ล้างไต, วิกฤต, มะเร็งกระดูก)";
             lblTplCount.Location = new Point(16, 110);
             lblTplCount.Size = new Size(570, 22);
             lblTplCount.Font = new Font("Segoe UI", 8.5f, FontStyle.Italic);
@@ -11336,6 +11842,7 @@ namespace MedicalTextExpander {
             cboIdleTimeout.Items.Add("ปิดการใช้งาน (ไม่ตัดเซสชัน)");
 
             int curTo = context.IdleTimeoutMinutes;
+            int customTimeoutVal = curTo;
             if (curTo == 5) cboIdleTimeout.SelectedIndex = 0;
             else if (curTo == 10) cboIdleTimeout.SelectedIndex = 1;
             else if (curTo == 15) cboIdleTimeout.SelectedIndex = 2;
@@ -11389,13 +11896,37 @@ namespace MedicalTextExpander {
             btnTest.Size = new Size(180, 40);
             btnTest.Font = new Font("Segoe UI", 9.5f);
             btnTest.Click += (s, e) => {
-                if (context.GetSupabaseEnabled()) {
-                    lblStatus.Text = "✅ เชื่อมต่อ Supabase Cloud สำเร็จ! ข้อมูลเตียงและเทมเพลตซิงค์อัตโนมัติ";
-                    lblStatus.ForeColor = Color.DarkGreen;
-                } else {
+                if (!chkEnableSupabase.Checked) {
                     lblStatus.Text = "⚠️ ระบบทำงานในโหมดข้อมูลในเครื่อง (ไม่ได้เปิดใช้งาน Supabase Cloud)";
                     lblStatus.ForeColor = Color.FromArgb(200, 100, 0);
+                    return;
                 }
+                btnTest.Enabled = false;
+                lblStatus.Text = "⏳ กำลังทดสอบการเชื่อมต่อ Supabase Cloud จริง...";
+                lblStatus.ForeColor = Color.FromArgb(100, 100, 100);
+                string testUrl = txtSupabaseUrl.Text.Trim();
+                string testKey = txtSupabaseKey.Text.Trim();
+                int testBeds = (int)numTotalBeds.Value;
+                ThreadPool.QueueUserWorkItem(_ => {
+                    bool ok = false;
+                    try {
+                        var client = new SupabaseSyncClient(testUrl, testKey, testBeds);
+                        ok = client.TestConnection();
+                    } catch {}
+                    if (this.IsHandleCreated && !this.IsDisposed) {
+                        this.BeginInvoke(new Action(() => {
+                            if (this.IsDisposed) return;
+                            btnTest.Enabled = true;
+                            if (ok) {
+                                lblStatus.Text = "✅ เชื่อมต่อ Supabase Cloud สำเร็จ! ข้อมูลเตียงและเทมเพลตพร้อมซิงค์";
+                                lblStatus.ForeColor = Color.DarkGreen;
+                            } else {
+                                lblStatus.Text = "❌ ไม่สามารถเชื่อมต่อ Supabase Cloud ได้ กรุณาตรวจสอบ URL / API Key หรืออินเทอร์เน็ต";
+                                lblStatus.ForeColor = Color.Red;
+                            }
+                        }));
+                    }
+                });
             };
             this.Controls.Add(btnTest);
 
@@ -11418,20 +11949,33 @@ namespace MedicalTextExpander {
                 else if (cboIdleTimeout.SelectedIndex == 3) selectedTo = 30;
                 else if (cboIdleTimeout.SelectedIndex == 4) selectedTo = 60;
                 else if (cboIdleTimeout.SelectedIndex == 5) selectedTo = 0;
+                else if (cboIdleTimeout.SelectedIndex == 6) selectedTo = customTimeoutVal;
                 context.IdleTimeoutMinutes = selectedTo;
-
-                int newBeds = (int)numTotalBeds.Value;
-                if (newBeds >= 1 && newBeds <= 60 && newBeds != context.TotalBeds) {
-                    context.TotalBeds = newBeds;
-                    if (context.BedNotesFormInstance != null) {
-                        context.BedNotesFormInstance.ReloadBedButtons();
-                    }
-                }
 
                 context.SaveSettings("", "");
                 context.SetGitHubRepo(txtGitHubRepo.Text.Trim());
+                // 1. Update Supabase config FIRST (preserves TotalBeds & updates UserManager client)
                 context.SetSupabaseConfig(txtSupabaseUrl.Text.Trim(), txtSupabaseKey.Text.Trim(), chkEnableSupabase.Checked);
-                MessageBox.Show("บันทึกการตั้งค่าเรียบร้อยแล้ว! ระบบความปลอดภัยและ Cloud พร้อมทำงานทันที", "สำเร็จ", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                // 2. Apply & Cloud-sync Ward Bed Count change (Row 101 + immediate pull for new beds)
+                int newBeds = (int)numTotalBeds.Value;
+                if (newBeds >= 1 && newBeds <= 60 && newBeds != context.TotalBeds) {
+                    if (context.UserManager != null) {
+                        context.UserManager.LoadCatalog(false); // pull latest users without reverting newBeds
+                    }
+                    context.TotalBeds = newBeds;
+                    if (context.BedNotesFormInstance != null && !context.BedNotesFormInstance.IsDisposed) {
+                        context.BedNotesFormInstance.ReloadBedButtons();
+                    }
+                    if (context.UserManager != null) {
+                        context.UserManager.SaveCatalogInternal(); // push ward_config.total_beds to Row 101
+                    }
+                    if (context.BedNotesManager != null) {
+                        context.BedNotesManager.TriggerCloudPollAsync(); // pull any existing cloud data for new beds
+                    }
+                }
+
+                MessageBox.Show("บันทึกการตั้งค่าเรียบร้อยแล้ว! ระบบความปลอดภัย จำนวนเตียง และ Cloud พร้อมทำงานทันที", "สำเร็จ", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 this.Close();
             };
             this.Controls.Add(btnSave);
@@ -11707,9 +12251,17 @@ namespace MedicalTextExpander {
 
         public void ShowAndFocus(int bedNum = 1) {
             int maxBeds = (context != null) ? context.TotalBeds : 30;
+            if (cmbBed != null && cmbBed.Items.Count != maxBeds) {
+                cmbBed.Items.Clear();
+                for (int i = 1; i <= maxBeds; i++) {
+                    cmbBed.Items.Add(string.Format("เตียง {0}", i));
+                }
+            }
             if (bedNum < 1 || bedNum > maxBeds) bedNum = 1;
             currentBed = bedNum;
-            cmbBed.SelectedIndex = currentBed - 1;
+            if (cmbBed != null && currentBed - 1 < cmbBed.Items.Count) {
+                cmbBed.SelectedIndex = currentBed - 1;
+            }
             LoadHistoryForBed(currentBed);
             this.Show();
             this.WindowState = FormWindowState.Normal;
@@ -11849,7 +12401,7 @@ namespace MedicalTextExpander {
         }
     }
 
-    public class WardReminderManager {
+    public class WardReminderManager : IDisposable {
         private string filePath;
         private List<WardReminderItem> reminders = new List<WardReminderItem>();
         private object syncLock = new object();
@@ -11865,6 +12417,16 @@ namespace MedicalTextExpander {
             checkTimer.Interval = 4000;
             checkTimer.Tick += (s, e) => CheckDueItems();
             checkTimer.Start();
+        }
+
+        public void Dispose() {
+            if (checkTimer != null) {
+                try {
+                    checkTimer.Stop();
+                    checkTimer.Dispose();
+                } catch {}
+                checkTimer = null;
+            }
         }
 
         public void Load() {
@@ -13082,7 +13644,8 @@ namespace MedicalTextExpander {
                 if (manager != null) manager.Postpone(item.Id, 60);
             });
             cmsCard.Items.Add("-");
-            if (item.BedNum >= 1 && item.BedNum <= 30) {
+            int maxBedsSticky = (context != null) ? context.TotalBeds : 30;
+            if (item.BedNum >= 1 && item.BedNum <= maxBedsSticky) {
                 cmsCard.Items.Add(string.Format("🛏️ เปิดข้อมูลเตียง {0:D2} (F7)", item.BedNum), null, (s, e) => context.ShowBedNotes(item.BedNum));
             }
             cmsCard.Items.Add(item.IsCompleted ? "↩️ ทำเครื่องหมายว่ายังไม่เสร็จ" : "✔️ ทำเสร็จแล้ว (Mark Complete)", null, (s, e) => {
@@ -13098,7 +13661,8 @@ namespace MedicalTextExpander {
             lblTime.ContextMenuStrip = cmsCard;
 
             EventHandler openBed = (s, e) => {
-                if (item.BedNum >= 1 && item.BedNum <= 30) {
+                int curMaxBeds = (context != null) ? context.TotalBeds : 30;
+                if (item.BedNum >= 1 && item.BedNum <= curMaxBeds) {
                     context.ShowBedNotes(item.BedNum);
                 }
             };
@@ -13180,6 +13744,15 @@ if (diff.TotalSeconds <= 0) {
         }
 
         public void ShowAndFocus() {
+            int maxBeds = (context != null) ? context.TotalBeds : 30;
+            if (cmbFilterBed != null && cmbFilterBed.Items.Count != maxBeds + 2) {
+                int oldIdx = cmbFilterBed.SelectedIndex;
+                cmbFilterBed.Items.Clear();
+                cmbFilterBed.Items.Add("ทุกเตียง");
+                for (int i = 1; i <= maxBeds; i++) cmbFilterBed.Items.Add(string.Format("เตียง {0:D2}", i));
+                cmbFilterBed.Items.Add("ทั่วไป");
+                cmbFilterBed.SelectedIndex = (oldIdx >= 0 && oldIdx < cmbFilterBed.Items.Count) ? oldIdx : 0;
+            }
             if (this.WindowState == FormWindowState.Minimized) {
                 this.WindowState = FormWindowState.Normal;
             }
@@ -13242,8 +13815,12 @@ if (diff.TotalSeconds <= 0) {
         private Button btnIvInsert;
 
         // Tab 4: Inotrope & Drug Drip
+        private bool isUpdatingDrip = false;
         private NumericUpDown numDripWeight;
         private ComboBox cmbDrugPreset;
+        private Panel pnlCustomDrug;
+        private NumericUpDown numCustomDrugMg;
+        private NumericUpDown numCustomFluidMl;
         private RadioButton radModeDoseToRate;
         private RadioButton radModeRateToDose;
         private NumericUpDown numDose;
@@ -14094,7 +14671,14 @@ if (diff.TotalSeconds <= 0) {
             decimal hrs = numIvHours.Value;
             decimal mins = numIvMinutes.Value;
             decimal totalHrs = hrs + (mins / 60.0m);
-            if (totalHrs <= 0) totalHrs = 1.0m;
+            if (totalHrs <= 0) {
+                lblIvRateBig.Text = "⚠️ กรุณาระบุระยะเวลามากกว่า 0 นาที";
+                lblIvDropsBig.Text = "💧 อัตราหยด: - หยด/นาที (gtt/min)";
+                lblIvInterval.Text = "⏱️ ความเร็วหยด: -";
+                lblIvFinishTime.Text = "🕒 กรุณาระบุชั่วโมงหรือนาทีเพื่อให้ระบบคำนวณ";
+                txtIvPreview.Text = "";
+                return;
+            }
 
             decimal factor = 20m;
             int factorIdx = cmbIvDropFactor != null ? cmbIvDropFactor.SelectedIndex : 0;
@@ -14162,6 +14746,21 @@ if (diff.TotalSeconds <= 0) {
             pnlLeft.Controls.Add(cmbDrugPreset);
 
             y += 36;
+            pnlCustomDrug = new Panel();
+            pnlCustomDrug.Location = new Point(14, y);
+            pnlCustomDrug.Size = new Size(390, 56);
+            pnlCustomDrug.BackColor = Color.FromArgb(241, 245, 249);
+            pnlCustomDrug.BorderStyle = BorderStyle.FixedSingle;
+            pnlCustomDrug.Visible = false;
+            pnlCustomDrug.Controls.Add(CreateLbl("ปริมาณยา (mg):", 8, 6, true));
+            numCustomDrugMg = CreateNum(4m, 0.1m, 5000m, 1m, 1, 8, 26, 150, (s, e) => RecalcDrip());
+            pnlCustomDrug.Controls.Add(numCustomDrugMg);
+            pnlCustomDrug.Controls.Add(CreateLbl("สารน้ำผสม (ml):", 185, 6, true));
+            numCustomFluidMl = CreateNum(100m, 1m, 2000m, 10m, 0, 185, 26, 150, (s, e) => RecalcDrip());
+            pnlCustomDrug.Controls.Add(numCustomFluidMl);
+            pnlLeft.Controls.Add(pnlCustomDrug);
+
+            y += 62;
             pnlLeft.Controls.Add(CreateLbl("น้ำหนักตัวผู้ป่วย (Patient Weight, kg):", 14, y, true));
             y += 24;
             numDripWeight = CreateNum(60m, 10m, 250m, 1m, 1, 14, y, 160, (s, e) => RecalcDrip());
@@ -14315,153 +14914,179 @@ if (diff.TotalSeconds <= 0) {
         }
 
         private void OnDrugPresetChanged() {
-            int idx = cmbDrugPreset.SelectedIndex;
-            if (idx == 0) { // Levophed 4mg in 100ml
-                lblDoseUnit.Text = "mcg/kg/min";
-                numDose.Value = 0.1m;
-            } else if (idx == 1) { // Levophed 4mg in 250ml
-                lblDoseUnit.Text = "mcg/kg/min";
-                numDose.Value = 0.1m;
-            } else if (idx == 2) { // Levophed 8mg in 100ml
-                lblDoseUnit.Text = "mcg/kg/min";
-                numDose.Value = 0.1m;
-            } else if (idx == 3) { // Dopamine 250mg in 250ml
-                lblDoseUnit.Text = "mcg/kg/min";
-                numDose.Value = 5.0m;
-            } else if (idx == 4) { // Dobutamine 250mg in 250ml
-                lblDoseUnit.Text = "mcg/kg/min";
-                numDose.Value = 5.0m;
-            } else if (idx == 5) { // Nicardipine 10mg in 100ml
-                lblDoseUnit.Text = "mg/hr";
-                numDose.Value = 5.0m;
-            } else if (idx == 6) { // RI 100u in 100ml
-                lblDoseUnit.Text = "units/hr";
-                numDose.Value = 2.0m;
-            } else if (idx == 7) { // Amiodarone 900mg in 500ml
-                lblDoseUnit.Text = "mg/min";
-                numDose.Value = 1.0m;
-            } else {
-                lblDoseUnit.Text = "mcg/kg/min";
+            isUpdatingDrip = true;
+            try {
+                int idx = cmbDrugPreset.SelectedIndex;
+                if (pnlCustomDrug != null) pnlCustomDrug.Visible = (idx == 8);
+                if (idx == 0) { // Levophed 4mg in 100ml
+                    lblDoseUnit.Text = "mcg/kg/min";
+                    numDose.Value = 0.1m;
+                } else if (idx == 1) { // Levophed 4mg in 250ml
+                    lblDoseUnit.Text = "mcg/kg/min";
+                    numDose.Value = 0.1m;
+                } else if (idx == 2) { // Levophed 8mg in 100ml
+                    lblDoseUnit.Text = "mcg/kg/min";
+                    numDose.Value = 0.1m;
+                } else if (idx == 3) { // Dopamine 250mg in 250ml
+                    lblDoseUnit.Text = "mcg/kg/min";
+                    numDose.Value = 5.0m;
+                } else if (idx == 4) { // Dobutamine 250mg in 250ml
+                    lblDoseUnit.Text = "mcg/kg/min";
+                    numDose.Value = 5.0m;
+                } else if (idx == 5) { // Nicardipine 10mg in 100ml
+                    lblDoseUnit.Text = "mg/hr";
+                    numDose.Value = 5.0m;
+                } else if (idx == 6) { // RI 100u in 100ml
+                    lblDoseUnit.Text = "units/hr";
+                    numDose.Value = 2.0m;
+                } else if (idx == 7) { // Amiodarone 900mg in 500ml
+                    lblDoseUnit.Text = "mg/min";
+                    numDose.Value = 1.0m;
+                } else {
+                    lblDoseUnit.Text = "mcg/kg/min";
+                    numDose.Value = 0.1m;
+                }
+            } finally {
+                isUpdatingDrip = false;
             }
             RecalcDrip();
         }
 
+        private static decimal ClampDecimal(decimal val, decimal min, decimal max) {
+            if (val < min) return min;
+            if (val > max) return max;
+            return val;
+        }
+
         private void RecalcDrip() {
-            if (numDripWeight == null) return;
+            if (isUpdatingDrip || numDripWeight == null) return;
+            isUpdatingDrip = true;
+            try {
+                int idx = cmbDrugPreset.SelectedIndex;
+                decimal weight = numDripWeight.Value;
+                if (weight <= 0) weight = 60m;
 
-            int idx = cmbDrugPreset.SelectedIndex;
-            decimal weight = numDripWeight.Value;
-            if (weight <= 0) weight = 60m;
+                string drugName = "";
+                string concDesc = "";
+                decimal conc = 40m; // in mcg/ml or mg/ml
+                bool isWeightBased = true;
+                bool isPerMinute = true;
+                string unit = lblDoseUnit.Text;
 
-            string drugName = "";
-            string concDesc = "";
-            decimal conc = 40m; // in mcg/ml or mg/ml
-            bool isWeightBased = true;
-            bool isPerMinute = true;
-            string unit = lblDoseUnit.Text;
-
-            if (idx == 0) {
-                drugName = "Levophed (Norepinephrine)";
-                concDesc = "4 mg in D5W 100 ml (40 mcg/ml)";
-                conc = 40m; // mcg/ml
-                isWeightBased = true;
-                isPerMinute = true;
-            } else if (idx == 1) {
-                drugName = "Levophed (Norepinephrine)";
-                concDesc = "4 mg in D5W 250 ml (16 mcg/ml)";
-                conc = 16m;
-                isWeightBased = true;
-                isPerMinute = true;
-            } else if (idx == 2) {
-                drugName = "Levophed (Norepinephrine Double)";
-                concDesc = "8 mg in D5W 100 ml (80 mcg/ml)";
-                conc = 80m;
-                isWeightBased = true;
-                isPerMinute = true;
-            } else if (idx == 3) {
-                drugName = "Dopamine";
-                concDesc = "250 mg in D5W 250 ml (1,000 mcg/ml)";
-                conc = 1000m;
-                isWeightBased = true;
-                isPerMinute = true;
-            } else if (idx == 4) {
-                drugName = "Dobutamine";
-                concDesc = "250 mg in D5W 250 ml (1,000 mcg/ml)";
-                conc = 1000m;
-                isWeightBased = true;
-                isPerMinute = true;
-            } else if (idx == 5) {
-                drugName = "Nicardipine (Cardene)";
-                concDesc = "10 mg in NSS 100 ml (0.1 mg/ml)";
-                conc = 0.1m; // mg/ml
-                isWeightBased = false;
-                isPerMinute = false;
-            } else if (idx == 6) {
-                drugName = "Regular Insulin (RI)";
-                concDesc = "100 units in NSS 100 ml (1 unit/ml)";
-                conc = 1.0m; // unit/ml
-                isWeightBased = false;
-                isPerMinute = false;
-            } else if (idx == 7) {
-                drugName = "Cordarone (Amiodarone)";
-                concDesc = "900 mg in D5W 500 ml (1.8 mg/ml)";
-                conc = 1.8m; // mg/ml
-                isWeightBased = false;
-                isPerMinute = true;
-            } else {
-                drugName = "Custom Drug Mix";
-                concDesc = "กำหนดเอง";
-                conc = 40m;
-                isWeightBased = true;
-                isPerMinute = true;
-            }
-
-            decimal dose = numDose.Value;
-            decimal pumpRate = numPumpRate.Value;
-
-            if (radModeDoseToRate.Checked) {
-                // Dose -> Rate
-                if (isWeightBased) {
-                    // dose in mcg/kg/min, conc in mcg/ml
-                    // rate (ml/hr) = (dose * weight * 60) / conc
-                    pumpRate = conc > 0 ? ((dose * weight * 60m) / conc) : 0m;
-                } else if (isPerMinute) {
-                    // dose in mg/min, conc in mg/ml
-                    pumpRate = conc > 0 ? ((dose * 60m) / conc) : 0m;
+                if (idx == 0) {
+                    drugName = "Levophed (Norepinephrine)";
+                    concDesc = "4 mg in D5W 100 ml (40 mcg/ml)";
+                    conc = 40m; // mcg/ml
+                    isWeightBased = true;
+                    isPerMinute = true;
+                } else if (idx == 1) {
+                    drugName = "Levophed (Norepinephrine)";
+                    concDesc = "4 mg in D5W 250 ml (16 mcg/ml)";
+                    conc = 16m;
+                    isWeightBased = true;
+                    isPerMinute = true;
+                } else if (idx == 2) {
+                    drugName = "Levophed (Norepinephrine Double)";
+                    concDesc = "8 mg in D5W 100 ml (80 mcg/ml)";
+                    conc = 80m;
+                    isWeightBased = true;
+                    isPerMinute = true;
+                } else if (idx == 3) {
+                    drugName = "Dopamine";
+                    concDesc = "250 mg in D5W 250 ml (1,000 mcg/ml)";
+                    conc = 1000m;
+                    isWeightBased = true;
+                    isPerMinute = true;
+                } else if (idx == 4) {
+                    drugName = "Dobutamine";
+                    concDesc = "250 mg in D5W 250 ml (1,000 mcg/ml)";
+                    conc = 1000m;
+                    isWeightBased = true;
+                    isPerMinute = true;
+                } else if (idx == 5) {
+                    drugName = "Nicardipine (Cardene)";
+                    concDesc = "10 mg in NSS 100 ml (0.1 mg/ml)";
+                    conc = 0.1m; // mg/ml
+                    isWeightBased = false;
+                    isPerMinute = false;
+                } else if (idx == 6) {
+                    drugName = "Regular Insulin (RI)";
+                    concDesc = "100 units in NSS 100 ml (1 unit/ml)";
+                    conc = 1.0m; // unit/ml
+                    isWeightBased = false;
+                    isPerMinute = false;
+                } else if (idx == 7) {
+                    drugName = "Cordarone (Amiodarone)";
+                    concDesc = "900 mg in D5W 500 ml (1.8 mg/ml)";
+                    conc = 1.8m; // mg/ml
+                    isWeightBased = false;
+                    isPerMinute = true;
                 } else {
-                    // dose in mg/hr or units/hr, conc in mg/ml or unit/ml
-                    pumpRate = conc > 0 ? (dose / conc) : 0m;
+                    decimal customMg = (numCustomDrugMg != null && numCustomDrugMg.Value > 0) ? numCustomDrugMg.Value : 4m;
+                    decimal customMl = (numCustomFluidMl != null && numCustomFluidMl.Value > 0) ? numCustomFluidMl.Value : 100m;
+                    conc = (customMg * 1000m) / customMl; // mcg/ml
+                    drugName = "Custom Drug Mix";
+                    concDesc = string.Format("{0:F1} mg in {1:F0} ml ({2:F1} mcg/ml)", customMg, customMl, conc);
+                    isWeightBased = true;
+                    isPerMinute = true;
                 }
 
-                if (pumpRate > 999m) pumpRate = 999m;
-                if (pumpRate < 0.1m) pumpRate = 0.1m;
-                numPumpRate.Value = Math.Round(pumpRate, 1);
-            } else {
-                // Rate -> Dose
-                if (isWeightBased) {
-                    // dose = (rate * conc) / (weight * 60)
-                    dose = (weight > 0 && conc > 0) ? ((pumpRate * conc) / (weight * 60m)) : 0m;
-                } else if (isPerMinute) {
-                    dose = conc > 0 ? ((pumpRate * conc) / 60m) : 0m;
+                decimal dose = numDose.Value;
+                decimal pumpRate = numPumpRate.Value;
+                string rangeNote = "";
+
+                if (radModeDoseToRate.Checked) {
+                    // Dose -> Rate
+                    if (isWeightBased) {
+                        pumpRate = conc > 0 ? ((dose * weight * 60m) / conc) : 0m;
+                    } else if (isPerMinute) {
+                        pumpRate = conc > 0 ? ((dose * 60m) / conc) : 0m;
+                    } else {
+                        pumpRate = conc > 0 ? (dose / conc) : 0m;
+                    }
+
+                    if (pumpRate > numPumpRate.Maximum) {
+                        rangeNote = " ⚠️ เกินช่วงปั๊มสูงสุด (" + numPumpRate.Maximum + " ml/hr)";
+                    } else if (pumpRate < numPumpRate.Minimum) {
+                        rangeNote = " ⚠️ ต่ำกว่า 0.1 ml/hr (ตรวจสอบความเข้มข้น)";
+                    }
+                    numPumpRate.Value = ClampDecimal(Math.Round(pumpRate, 1), numPumpRate.Minimum, numPumpRate.Maximum);
                 } else {
-                    dose = conc * pumpRate;
+                    // Rate -> Dose
+                    if (isWeightBased) {
+                        dose = (weight > 0 && conc > 0) ? ((pumpRate * conc) / (weight * 60m)) : 0m;
+                    } else if (isPerMinute) {
+                        dose = conc > 0 ? ((pumpRate * conc) / 60m) : 0m;
+                    } else {
+                        dose = conc * pumpRate;
+                    }
+                    if (dose > numDose.Maximum) {
+                        rangeNote = " ⚠️ ขนาดยาสูงเกินช่วงปกติ";
+                    } else if (dose < numDose.Minimum) {
+                        rangeNote = " (ค่าน้อยกว่า 0.001)";
+                    }
+                    numDose.Value = ClampDecimal(Math.Round(dose, 3), numDose.Minimum, numDose.Maximum);
                 }
-                numDose.Value = Math.Round(dose, 3);
+
+                string doseDisplay = (dose > 0 && dose < 0.001m) ? dose.ToString("F4") : dose.ToString("F3");
+                string rateDisplay = (pumpRate > 0 && pumpRate < 0.1m) ? pumpRate.ToString("F2") : pumpRate.ToString("F1");
+
+                lblDripResultBig.Text = string.Format("Infusion Pump Rate = {0} ml/hr", rateDisplay);
+                lblDripSubtitle.Text = string.Format("ยา: {0} ({1}) | ขนาดยา: {2} {3}{4}", drugName, concDesc, doseDisplay, unit, rangeNote);
+
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("[คำนวณและปรับอัตราดริปยาฉุกเฉิน (Inotrope/Vasopressor)]");
+                sb.AppendLine(string.Format("- เวลา: {0}", GetTimestampHeader()));
+                sb.AppendLine(string.Format("- ข้อมูล: น้ำหนักผู้ป่วย {0:F1} kg", weight));
+                sb.AppendLine(string.Format("- รายการยา: {0} [{1}]", drugName, concDesc));
+                sb.AppendLine(string.Format("- ขนาดยาที่ได้รับ: {0} {1}", doseDisplay, unit));
+                sb.AppendLine(string.Format("- อัตราการให้ (Infusion Pump Rate): {0} ml/hr", rateDisplay));
+                sb.AppendLine("- การพยาบาล: บริหารยาผ่าน Infusion pump เท่านั้น, ติดตาม BP/HR ทุก 15 นาที, ตรวจสอบ IV site ป้องกัน extravasation");
+
+                txtDripPreview.Text = sb.ToString();
+            } finally {
+                isUpdatingDrip = false;
             }
-
-            lblDripResultBig.Text = string.Format("Infusion Pump Rate = {0:F1} ml/hr", numPumpRate.Value);
-            lblDripSubtitle.Text = string.Format("ยา: {0} ({1}) | ขนาดยา: {2:F3} {3}", drugName, concDesc, numDose.Value, unit);
-
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("[คำนวณและปรับอัตราดริปยาฉุกเฉิน (Inotrope/Vasopressor)]");
-            sb.AppendLine(string.Format("- เวลา: {0}", GetTimestampHeader()));
-            sb.AppendLine(string.Format("- ข้อมูล: น้ำหนักผู้ป่วย {0:F1} kg", weight));
-            sb.AppendLine(string.Format("- รายการยา: {0} [{1}]", drugName, concDesc));
-            sb.AppendLine(string.Format("- ขนาดยาที่ได้รับ: {0:F3} {1}", numDose.Value, unit));
-            sb.AppendLine(string.Format("- อัตราการให้ (Infusion Pump Rate): {0:F1} ml/hr", numPumpRate.Value));
-            sb.AppendLine("- การพยาบาล: บริหารยาผ่าน Infusion pump เท่านั้น, ติดตาม BP/HR ทุก 15 นาที, ตรวจสอบ IV site ป้องกัน extravasation");
-
-            txtDripPreview.Text = sb.ToString();
         }
 
         // ==========================================
@@ -15186,13 +15811,19 @@ if (diff.TotalSeconds <= 0) {
                 lastActiveWindow = fg;
             }
 
-            if (bedNum >= 1 && bedNum <= 30) {
-                currentBed = bedNum;
-                if (cmbBedSelector != null && cmbBedSelector.SelectedIndex != bedNum - 1) {
-                    cmbBedSelector.SelectedIndex = bedNum - 1;
+            int maxBeds = (context != null) ? context.TotalBeds : 30;
+            if (cmbBedSelector != null && cmbBedSelector.Items.Count != maxBeds) {
+                cmbBedSelector.Items.Clear();
+                for (int i = 1; i <= maxBeds; i++) {
+                    cmbBedSelector.Items.Add(string.Format("🛏️ เตียง {0}", i));
                 }
-                ChangeTargetBed(bedNum);
             }
+            if (bedNum < 1 || bedNum > maxBeds) bedNum = 1;
+            currentBed = bedNum;
+            if (cmbBedSelector != null && bedNum - 1 < cmbBedSelector.Items.Count && cmbBedSelector.SelectedIndex != bedNum - 1) {
+                cmbBedSelector.SelectedIndex = bedNum - 1;
+            }
+            ChangeTargetBed(bedNum);
 
             // Refresh calculations to update time
             RecalcSos();
@@ -15657,6 +16288,217 @@ if (diff.TotalSeconds <= 0) {
                 },
                 @"ประเมินผลลัพธ์ (NOC Evaluation): ผู้ป่วยไม่มีอาการแพ้สารทึบแสง ไม่มีผื่นหรือหายใจขัด สัญญาณชีพคงที่ ปัสสาวะออกดีต่อเนื่อง > 60 mL/hr สีเหลืองใส ตำแหน่งที่ฉีดสารทึบแสงปกติ ไม่บวม ไม่มีการรั่วซึม แขนขาอุ่นดี รับประทานน้ำและอาหารได้"
             ));
+            // === หมวด "เวชศาสตร์ฟื้นฟู" (4 แผนการพยาบาล) ===
+            list.Add(new NicNocDiagnosisItem(
+                @"00103",
+                @"การกลืนบกพร่องและเสี่ยงต่อการสำลัก (Impaired Swallowing / Dysphagia Rehabilitation)",
+                @"2. Nutrition (ภาวะโภชนาการและสารน้ำ)",
+                @"เวชศาสตร์ฟื้นฟู",
+                @"ความบกพร่องของระบบประสาทควบคุมการกลืน (Stroke/TBI/Parkinson), กล้ามเนื้อคอหอยอ่อนแรง, การลดลงของ Gag/Cough reflex หรือภาวะหลังถอดท่อช่วยหายใจ",
+                @"ผู้ป่วยบอกว่ากลืนน้ำหรืออาหารลำบาก รู้สึกติดคอ มีอาการไอหรือสำลักเวลาดื่มน้ำ น้ำลายไหลซึมมุมปาก",
+                @"ประเมินการกลืนข้างเตียง (Bedside Swallow Screen) พบไอ/เสียงพร่าเปียก (Wet/gurgly voice) หลังกลืนน้ำ, มีเศษอาหารค้างในกระพุ้งแก้ม (Pocketing), SpO2 ลดลงขณะกลืน, เสี่ยงต่อปอดอักเสบจากการสำลัก",
+                @"ความสามารถในการกลืนและการป้องกันการสำลัก (Swallowing Status: NOC 1010 / Aspiration Prevention: NOC 1918) - ผู้ป่วยสามารถกลืนอาหารดัดแปลงระดับ IDDSI ที่เหมาะสมได้ปลอดภัย ไม่มีอาการไอ/สำลักหรือเสียงพร่าหลังกลืน, SpO2 ≥ 95%, ปอดไม่มีเสียงผิดปกติ และได้รับสารอาหาร/น้ำเพียงพอ",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ประเมินความพร้อมและความสามารถในการกลืนข้างเตียง (Bedside Swallow Screen / Water Swallow Test) จัดอาหารดัดแปลงและสารเพิ่มความหนืด (Food thickener) ตามระดับมาตรฐาน IDDSI และฝึกท่ากลืนปลอดภัย (Chin tuck / ก้มคางชิดอก)", @"morning", true),
+                    new NicNocActivityItem(@"จัดท่านั่งศีรษะและลำตัวตั้งตรง 90 องศาตลอดขณะรับประทานอาหารและคงท่าไว้อย่างน้อย 30-45 นาทีหลังรับประทาน พร้อมดูแลทำความสะอาดช่องปาก (Oral hygiene) ทุกมื้อเพื่อลดแบคทีเรียป้องกัน Aspiration pneumonia", @"all", true),
+                    new NicNocActivityItem(@"ป้อนอาหารคำเล็กช้าๆ วางอาหารด้านที่แข็งแรง ตรวจช่องปากไม่ให้มีเศษอาหารค้าง (Oral pocketing) และเตรียมอุปกรณ์ดูดเสมหะพร้อมใช้งานข้างเตียงเสมอ", @"all", true),
+                    new NicNocActivityItem(@"ประสานทีมเวชศาสตร์ฟื้นฟู นักแก้ไขการพูด/นักกิจกรรมบำบัด (ST/OT) เพื่อฝึกกล้ามเนื้อการกลืน (Oral motor exercises) และสอนญาติ/ผู้ดูแลเรื่องการเตรียมอาหารดัดแปลงและสัญญาณเตือนการสำลัก", @"afternoon", true),
+                    new NicNocActivityItem(@"จัดท่านอนศีรษะสูง ≥ 30 องศาตลอดคืน เฝ้าระวังภาวะสำลักเงียบ (Silent aspiration) เช่น ไข้ต่ำๆ หายใจเร็ว ไอตอนกลางคืน SpO2 ลดลง หรือเสียงปอดมี Crepitation", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): ผู้ป่วยรับประทานอาหารดัดแปลงตามระดับ IDDSI ด้วยท่า Chin tuck ได้อย่างปลอดภัย ไม่ไอ ไม่สำลัก ไม่มีเสียงพร่าเปียกหลังกลืน ช่องปากสะอาด SpO2 97-99% ฟังปอดชัดเจนทั้งสองข้าง"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00009",
+                @"ภาวะระบบประสาทอัตโนมัติทำงานผิดปกติและการฟื้นฟูผู้ป่วยบาดเจ็บไขสันหลัง (Autonomic Dysreflexia & SCI Rehabilitation)",
+                @"9. Coping/Stress Tolerance (การเผชิญความเครียด)",
+                @"เวชศาสตร์ฟื้นฟู",
+                @"การบาดเจ็บไขสันหลังระดับ T6 ขึ้นไป (Spinal Cord Injury ≥ T6) ร่วมกับสิ่งกระตุ้นใต้ระดับพยาธิสภาพ เช่น กระเพาะปัสสาวะเต็ม ท้องผูก สายสวนหักพับ หรือแผลกดทับ",
+                @"ผู้ป่วยบ่นปวดศีรษะตุบๆ รุนแรงเฉียบพลัน หน้าแดง คัดจมูก เหงื่อออกมากบริเวณใบหน้าและลำตัวส่วนบน รู้สึกใจสั่นหรือกระสับกระส่าย",
+                @"ผู้ป่วยบาดเจ็บไขสันหลัง (SCI) พบความดันโลหิตพุ่งสูงเฉียบพลัน (SBP เพิ่มขึ้น > 20-40 mmHg จากค่าพื้นฐาน) ร่วมกับชีพจรช้า (Reflex bradycardia), ผิวหนังเหนือระดับบาดเจ็บแดงร้อนเหงื่อออก แต่ใต้ระดับบาดเจ็บเย็นซีด",
+                @"ความสมดุลระบบประสาทอัตโนมัติและการฟื้นฟูการเคลื่อนไหว (Neurological Status: NOC 0909 / Mobility: NOC 0208) - ความดันโลหิตกลับสู่ระดับปกติภายใน 15-30 นาที ไม่มีภาวะแทรกซ้อนจากความดันสูง (Stroke/Seizure), ระบบขับถ่ายและผิวหนังปลอดภัย สามารถฝึกย้ายตัวและฟื้นฟูสภาพได้ตามแผน",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"เฝ้าระวังสัญญาณเตือน Autonomic Dysreflexia (ความดันโลหิตพุ่งสูง ปวดศีรษะตุบๆ หน้าแดง เหงื่อออก) หากเกิดอาการให้รีบจัดท่านั่งตัวตรง 90 องศา คลายเสื้อผ้า/เข็มขัดที่รัดแน่น ตรวจหาและแก้ไขสิ่งกระตุ้นทันที (ตรวจสายสวนปัสสาวะหักพับ/กระเพาะปัสสาวะเต็ม/อุจจาระอัดแน่น) และวัด BP ทุก 2-5 นาที", @"all", true),
+                    new NicNocActivityItem(@"ดูแลโปรแกรมขับถ่ายปัสสาวะเป็นเวลา (Clean Intermittent Catheterization: CIC ทุก 4-6 ชม. ไม่ให้ Bladder > 400-500 mL) และโปรแกรมขับถ่ายอุจจาระสม่ำเสมอ (Scheduled Bowel Program) เพื่อป้องกันสิ่งกระตุ้น AD", @"all", true),
+                    new NicNocActivityItem(@"ฝึกการย้ายตัวขึ้นรถเข็นอย่างปลอดภัย (Wheelchair transfer) ฝึกยกก้นลดแรงกดทุก 15-30 นาที (Pressure-relief push-ups) และฝึกการไอแบบช่วยกดหน้าท้อง (Assisted / Quad cough) เพื่อขับเสมหะ", @"morning", true),
+                    new NicNocActivityItem(@"ทำกายภาพบำบัดขยับข้อต่อ (ROM exercise) ป้องกันข้อติดแข็ง สวมอุปกรณ์พยุงข้อเท้า/มือ (Splint) ตามแผนการฟื้นฟู และประสานทีมเวชศาสตร์ฟื้นฟู PT/OT", @"afternoon", true),
+                    new NicNocActivityItem(@"พลิกตะแคงตัวทุก 2 ชั่วโมงตลอดคืน ตรวจประเมินผิวหนังบริเวณปุ่มกระดูก (ก้นกบ ส้นเท้า สะโพก) ไม่ให้เกิดรอยแดงหรือแผลกดทับ และเฝ้าระวังความดันโลหิต/อาการปวดศีรษะ", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): สัญญาณชีพคงที่ BP อยู่ในเกณฑ์ปกติ ไม่มีอาการปวดศีรษะหรือเหงื่อออกผิดปกติ กระเพาะปัสสาวะและลำไส้ระบายได้ดีตามตาราง ผิวหนังบริเวณปุ่มกระดูกปกติไม่เกิดแผลกดทับ ผู้ป่วยร่วมมือฝึกย้ายตัวและกายภาพบำบัดได้ดี"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00108",
+                @"พร่องความสามารถในการดูแลตนเองและภาวะถดถอยของร่างกาย (Self-Care Deficit & Cardiopulmonary/Deconditioning Rehab)",
+                @"4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+                @"เวชศาสตร์ฟื้นฟู",
+                @"ภาวะถดถอยของสมรรถภาพร่างกายจากการนอนโรงพยาบาลนาน (Hospital-associated deconditioning), ความทนทานต่อกิจกรรมลดลงจากโรคหัวใจและปอด, กล้ามเนื้ออ่อนแรง",
+                @"ผู้ป่วยบอกว่าเหนื่อยง่าย อ่อนเพลีย ลุกเดินหรือทำกิจวัตรประจำวันเองไม่ไหว กลัวหน้ามืดหรือหกล้มเมื่อต้องลุกจากเตียง",
+                @"คะแนน Barthel ADL Index ลดลง ต้องการความช่วยเหลือในการอาบน้ำ แต่งตัว ลุกยืน/เดิน, ขณะออกแรง HR เพิ่มขึ้นเร็ว SpO2 ลดลง หรือ Borg RPE > 4/10, มีภาวะกล้ามเนื้อลีบอ่อนแรงจากการนอนติดเตียง",
+                @"ความสามารถในการทำกิจวัตรประจำวันและความทนทานต่อกิจกรรม (Self-Care: ADL NOC 0300 / Activity Tolerance NOC 0005) - ผู้ป่วยสามารถทำกิจวัตรประจำวันและฝึกเดินตามขั้นบันไดกิจกรรมได้เพิ่มขึ้นอย่างปลอดภัย โดย HR/BP/SpO2 อยู่ในเกณฑ์ปลอดภัย (SpO2 ≥ 92%, Borg RPE ≤ 3-4) และไม่เกิดอุบัติเหตุพลัดตกหกล้ม",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"วางแผนและฝึกกิจกรรมบำบัด/เดินฟื้นฟูแบบค่อยเป็นค่อยไป (Graded ADL & Ambulation) ประเมินระดับความเหนื่อยด้วย Borg RPE scale ร่วมกับวัด HR, BP และ SpO2 ก่อน-ระหว่าง-หลังกิจกรรม ร่วมกับทีม PT/OT", @"morning", true),
+                    new NicNocActivityItem(@"สอนเทคนิคสงวนพลังงาน (Energy conservation techniques) การจัดลำดับงานสลับพัก การใช้อุปกรณ์ช่วยเดิน/อุปกรณ์ช่วยทำกิจวัตร (Walker/Adaptive aids) และฝึกการหายใจแบบห่อปาก/ใช้กะบังลม (Pursed-lip & Diaphragmatic breathing)", @"afternoon", true),
+                    new NicNocActivityItem(@"จัดสิ่งแวดล้อมปลอดภัยป้องกันพลัดตกหกล้ม สวมรองเท้ากันลื่น ตรวจประเมินภาวะความดันโลหิตตกเมื่อเปลี่ยนท่า (Orthostatic hypotension) ก่อนลุกยืนทุกครั้ง", @"all", true),
+                    new NicNocActivityItem(@"ส่งเสริมการนอนหลับพักผ่อนอย่างเพียงพอในช่วงกลางคืน ลดสิ่งรบกวน และประเมินระดับความอ่อนล้าเพื่อปรับความหนักของโปรแกรมฟื้นฟูในวันถัดไป", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): ผู้ป่วยสามารถลุกนั่ง เดินฝึกสมรรถภาพ และมีส่วนร่วมในการทำกิจวัตรประจำวันได้เพิ่มขึ้น สัญญาณชีพและ SpO2 คงที่ตลอดการฝึก Borg RPE อยู่ในระดับ 2-3 ไม่หอบเหนื่อย ไม่มีอาการหน้ามืดหรือหกล้ม"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00040",
+                @"เสี่ยงต่อกลุ่มอาการจากการไม่ใช้งาน กล้ามเนื้อเกร็งและข้อติดแข็ง (Risk for Disuse Syndrome: Spasticity & Contracture Prevention)",
+                @"4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+                @"เวชศาสตร์ฟื้นฟู",
+                @"การเคลื่อนไหวร่างกายลดลงเป็นเวลานาน ภาวะกล้ามเนื้อหดเกร็ง (Spasticity) จากรอยโรคระบบประสาทส่วนกลาง (Stroke/SCI/TBI) หรือการถูกจำกัดการเคลื่อนไหว",
+                @"ผู้ป่วยและญาติบอกว่าแขนขาข้างที่อ่อนแรงมีอาการเกร็งแข็ง เหยียดออกยาก รู้สึกตึงปวดเวลาขยับข้อต่อ",
+                @"ตรวจพบความตึงตัวกล้ามเนื้อเพิ่มขึ้น Modified Ashworth Scale (MAS) Grade 1+ ถึง 3, พิสัยการเคลื่อนไหวข้อ (ROM) เริ่มลดลงที่ข้อมือ ข้อศอก หรือข้อเท้า เสี่ยงข้อติดแข็ง (Contracture) และผิวหนังเสียดสีใต้เฝือกพยุง",
+                @"การป้องกันภาวะแทรกซ้อนจากการไม่ใช้งานและการคงพิสัยข้อต่อ (Immobility Consequences: NOC 0204 / Joint Movement: NOC 0206) - ระดับการเกร็งกล้ามเนื้อ (MAS) ควบคุมได้ พิสัยการเคลื่อนไหวข้อต่อคงเดิมหรือไม่ลดลง ไม่เกิดข้อติดแข็ง (Contracture) และไม่มีแผลกดทับจากการใส่อุปกรณ์พยุง",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ประเมินระดับความเกร็งของกล้ามเนื้อด้วย Modified Ashworth Scale (MAS) ทำการยืดเหยียดกล้ามเนื้ออย่างช้าๆ ค้างไว้ 20-30 วินาที (Slow sustained stretching) และตรวจผิวหนังทุกครั้งที่ใส่-ถอดอุปกรณ์พยุงข้อ (AFO / Resting hand splint)", @"all", true),
+                    new NicNocActivityItem(@"ทำ Passive / Active-assistive ROM exercise ทุกข้อต่ออย่างนุ่มนวลวันละ 2-3 รอบ และประสานการให้ยาลดอาการเกร็ง (เช่น Baclofen/Tizanidine) ให้ตรงช่วงเวลาก่อนทำกายภาพบำบัดเพื่อผลลัพธ์สูงสุด", @"morning", true),
+                    new NicNocActivityItem(@"จัดท่าทางเพื่อการฟื้นฟู (Functional / Anti-spasticity positioning) จัดท่านอนคว่ำหรือเหยียดสะโพก-เข่าตามข้อบ่งชี้ และกระตุ้นการลงน้ำหนักที่ข้อต่อตามแผนนักกายภาพบำบัด", @"afternoon", true),
+                    new NicNocActivityItem(@"จัดท่าหนุนลดแรงกดบริเวณส้นเท้า ข้อศอก และตาตุ่ม (Heel/elbow offloading) ใส่ Resting splint ให้ได้แนวถูกต้องตลอดคืน และตรวจสีผิว/การไหลเวียนปลายมือปลายเท้า", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): อาการกล้ามเนื้อเกร็งลดลง พิสัยการเคลื่อนไหวข้อต่อ (ROM) คงสภาพดีไม่เกิดข้อติดแข็ง สามารถสวมใส่ AFO/Resting splint ได้ถูกต้อง ผิวหนังใต้เฝือกพยุงปกติไม่แดงหรือพอง"
+            ));
+            // === หมวด "การล้างไตและโรคไต" (4 แผนการพยาบาล) ===
+            list.Add(new NicNocDiagnosisItem(
+                @"00204",
+                @"การไหลเวียนเลือดส่วนปลายไม่มีประสิทธิภาพและการดูแลเส้นฟอกเลือด (Ineffective Peripheral Tissue Perfusion: Dialysis Vascular Access AVF/AVG/DLC)",
+                @"4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+                @"การล้างไตและโรคไต",
+                @"การมีเส้นเลือดสำหรับฟอกเลือด (AVF/AVG) หรือสายสวนหลอดเลือดล้างไต (DLC/Permcath) เสี่ยงต่อการอุดตันจากลิ่มเลือด (Thrombosis), การตีบแคบ, เลือดออกหลังฟอกเลือด, ภาวะขาดเลือดปลายมือ (Steal syndrome) และการติดเชื้อ",
+                @"ผู้ป่วยบอกว่ากังวลเรื่องเส้นฟอกเลือดจะตัน หรือบ่นปวดชาเย็นปลายนิ้วมือข้างที่มีเส้นฟอกเลือด / เจ็บบริเวณสายสวนฟอกเลือด",
+                @"แขนข้างที่มี AVF/AVG มีรอยเจาะหลังฟอกเลือด ต้องคลำ Thrill และฟัง Bruit ทุกเวร, หรือมีสาย DLC/Permcath ที่คอ/หน้าอก ต้องดูแลแผลปลอดเชื้อและเฝ้าระวังเลือดซึม/บวมแดง",
+                @"การไหลเวียนเลือดส่วนปลายและสภาพเส้นฟอกเลือดสมบูรณ์ (Tissue Perfusion: Peripheral NOC 0407 / Infection Severity NOC 0703) - AVF/AVG คลำ Thrill และฟังเสียง Bruit ได้ชัดเจนสม่ำเสมอ ปลายมืออุ่นดีไม่ชาเขียว (ไม่มี Steal syndrome), ไม่มีเลือดออกหรือ Hematoma และแผลสายสวน DLC/Permcath แห้งสะอาดไม่ติดเชื้อ",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"คลำการสั่นสะเทือน (Thrill) และฟังเสียงฟู่ (Bruit) ของเส้นฟอกเลือด AVF/AVG ทุกเวร ติดป้ายห้ามวัดความดัน เจาะเลือด หรือเปิดเส้น IV แขนข้างที่มีเส้นฟอกเลือดอย่างเคร่งครัด (No BP / No IV / No Venipuncture)", @"all", true),
+                    new NicNocActivityItem(@"ประเมินภาวะ Steal syndrome (มือเย็น ซีด ชา ปวดปลายนิ้ว Capillary refill > 3 วินาที) ตรวจสังเกตเลือดออก ก้อนเลือด (Hematoma) หรือโป่งพอง (Aneurysm) และตรวจความเรียบร้อยของแผลสายสวน DLC/Permcath ป้องกันการติดเชื้อ CLABSI", @"all", true),
+                    new NicNocActivityItem(@"ตรวจสอบสภาพเส้นฟอกเลือดก่อนส่งไปห้องไตเทียม (Pre-HD access check) ตรวจความพร้อมผลเลือดก่อนฟอก (BUN/Cr/Electrolytes/CBC) และหลีกเลี่ยงการกดรัดแขน", @"morning", true),
+                    new NicNocActivityItem(@"หลังกลับจากฟอกเลือด สังเกตจุดกดห้ามเลือดไม่ให้แน่นจนกดปิด Thrill ปลดสายรัดห้ามเลือดตามเวลาที่กำหนด ตรวจเช็กเลือดซึมและคลำ Thrill ซ้ำหลังคลายผ้าก๊อซ", @"afternoon", true),
+                    new NicNocActivityItem(@"จัดท่าแขนข้างที่มีเส้นฟอกเลือดให้วางพักสบายไม่ถูกนอนทับหรือพับงอเป็นเวลานาน และเฝ้าระวังเลือดออกซ้ำ (Delayed oozing) ในช่วงกลางคืน", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): เส้นฟอกเลือด AVF/AVG คลำ Thrill และฟัง Bruit ได้ชัดเจนดีทั้งเวร ปลายมืออุ่นสีชมพูไม่ชา ไม่มีเลือดออกหรือ Hematoma แผลสายสวน DLC/Permcath แห้งสะอาดไม่มีบวมแดงและไม่พบการติดเชื้อ"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00200",
+                @"เสี่ยงต่อความดันโลหิตต่ำและภาวะแทรกซ้อนจากการฟอกเลือด (Risk for Decreased Cardiac Tissue Perfusion: IDH & Dialysis Disequilibrium Syndrome)",
+                @"4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+                @"การล้างไตและโรคไต",
+                @"การดึงน้ำออกรวดเร็วระหว่างฟอกเลือด (Ultrafiltration rate สูง), น้ำหนักตัวที่เพิ่มขึ้นระหว่างรอบฟอก (IDWG) สูง, การรับประทานยาลดความดันก่อนฟอก และการลดลงของยูเรียในเลือดอย่างรวดเร็ว (Dialysis Disequilibrium Syndrome: DDS)",
+                @"ผู้ป่วยบ่นวิงเวียน หน้ามืด คลื่นไส้ เป็นตะคริวที่น่อง หรือบ่นปวดศีรษะ ตาพร่า กระสับกระส่ายหลังกลับจากฟอกเลือด",
+                @"ผู้ป่วยเพิ่งเสร็จสิ้นการฟอกเลือดด้วยเครื่องไตเทียม (Post-HD) หรือเตรียมส่งฟอกเลือด, มีโอกาสเกิดความดันโลหิตตก (IDH: SBP ลดลง ≥ 20 mmHg หรือ SBP < 90 mmHg), ตะคริวกล้ามเนื้อ หรืออาการทางระบบประสาทจาก DDS (ปวดศีรษะ อาเจียน สับสน ซึม ชัก)",
+                @"การไหลเวียนโลหิตและสมดุลสารน้ำคงที่หลังฟอกเลือด (Circulation Status: NOC 0401 / Fluid Balance: NOC 0601) - สัญญาณชีพคงที่หลังฟอกเลือด (BP ≥ 100/60 mmHg) ไม่มีอาการหน้ามืด ตะคริว หรือความดันตกขณะเปลี่ยนท่า, ระดับความรู้สึกตัวดี GCS 15 ไม่มีอาการของภาวะ DDS",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ชั่งน้ำหนักก่อนฟอกเลือดเปรียบเทียบกับ Dry weight (ประเมิน IDWG) และตรวจสอบคำสั่งแพทย์เรื่องการงดยาลดความดันโลหิตก่อนฟอกเลือด (Hold antihypertensive medications pre-HD)", @"morning", true),
+                    new NicNocActivityItem(@"ติดตามสัญญาณชีพหลังกลับจากฟอกเลือดทุก 15-30 นาทีในช่วง 1-2 ชั่วโมงแรก คัดกรองภาวะความดันตก (IDH) อาการหน้ามืด เหงื่อออก ตะคริว และเฝ้าระวังอาการทางระบบประสาทของภาวะ DDS (ปวดศีรษะ คลื่นไส้อาเจียน สับสน กระสับกระส่าย ชัก)", @"all", true),
+                    new NicNocActivityItem(@"ประเมินภาวะความดันตกเมื่อเปลี่ยนท่า (Orthostatic BP) ก่อนอนุญาตให้ผู้ป่วยลุกเดินหลังฟอกเลือด หาก BP ตกให้รีบจัดท่านอนราบยกปลายเท้าสูง (Trendelenburg/Leg raise) ดูแลให้ 0.9% NSS bolus และรายงานแพทย์ทันที", @"afternoon", true),
+                    new NicNocActivityItem(@"เฝ้าระวังเลือดออกช้าจากเส้นฟอกเลือด ติดตามสัญญาณชีพ อาการทางระบบประสาท (GCS/Neuro signs) และบันทึก I/O ตลอดคืน", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): หลังฟอกเลือดผู้ป่วยสัญญาณชีพคงที่ BP อยู่ในเกณฑ์ปกติ ไม่มีอาการหน้ามืด ตะคริว หรือ Orthostatic hypotension รู้สึกตัวดี GCS 15 ไม่ปวดศีรษะ ไม่คลื่นไส้อาเจียน ไม่พบภาวะ DDS"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00266",
+                @"เสี่ยงต่อการติดเชื้อในช่องท้องและแผลสายล้างไตทางช่องท้อง (Risk for Catheter/Peritoneal Site Infection: CAPD/APD & Peritonitis)",
+                @"11. Safety/Protection (ความปลอดภัย)",
+                @"การล้างไตและโรคไต",
+                @"การมีสายล้างไตทางช่องท้อง (Tenckhoff catheter) คาอยู่เป็นทางเข้าของเชื้อโรค การปนเปื้อนระหว่างเปลี่ยนถ่ายน้ำยาล้างไต (Touch contamination) หรือการอักเสบติดเชื้อบริเวณรูเปิดสาย (Exit-site / Tunnel infection)",
+                @"ผู้ป่วยบ่นปวดท้อง แน่นท้อง รู้สึกมีไข้ หนาวสั่น คลื่นไส้ หรือบ่นเจ็บแดงมีหนองซึมรอบรูเปิดสายล้างไตทางช่องท้อง",
+                @"ผู้ป่วยล้างไตทางช่องท้อง (CAPD/APD) ต้องประเมินความใสของน้ำยากำไรที่ปล่อยออก (Effluent clarity) ทุกครั้ง หากน้ำยาขุ่น มีไฟบริน (Fibrin) ปวดท้องกดเจ็บ (Rebound tenderness) หรือ Exit-site บวมแดงมีหนอง บ่งชี้ภาวะติดเชื้อในช่องท้อง (PD Peritonitis)",
+                @"การป้องกันและควบคุมการติดเชื้อในช่องท้องและแผลสายล้างไต (Infection Severity: NOC 0703 / Tissue Integrity: NOC 1101) - น้ำยาล้างไตที่ปล่อยออกใสปกติไม่มีตะกอนหรือไฟบริน ไม่มีอาการปวดท้องหรือไข้, แผลรูเปิดสายล้างไต (Exit-site) แห้งสะอาดไม่มีบวมแดงหนอง และได้สมดุลกำไรน้ำ (UF) ตามเป้าหมาย",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ปฏิบัติตามหลักปราศจากเชื้ออย่างเคร่งครัด (Strict aseptic technique) สวมหน้ากาก ล้างมือ 6 ขั้นตอนขณะเปลี่ยนถ่ายน้ำยา CAPD ตรวจสอบความใส/ขุ่นของน้ำยาที่ปล่อยออก (Effluent clarity), ตะกอนไฟบริน และบันทึกสมดุลกำไรน้ำ (UF balance) ทุกรอบ", @"all", true),
+                    new NicNocActivityItem(@"คัดกรองภาวะเยื่อบุช่องท้องอักเสบ (Peritonitis: น้ำยาขุ่น ปวดท้อง ไข้ คลื่นไส้) หากสงสัยให้รีบเก็บน้ำยาส่งตรวจ Cell count/Differential, Gram stain และ Culture ทันที พร้อมบริหารยาปฏิชีวนะเข้าทางช่องท้อง (IP Antibiotics) ตามแผนการรักษา", @"all", true),
+                    new NicNocActivityItem(@"ทำแผลรูเปิดสายล้างไตทางช่องท้อง (Sterile exit-site care) ด้วย 0.9% NSS หรือน้ำยาฆ่าเชื้อตามมาตรฐาน ทาครีมยาปฏิชีวนะป้องกันการติดเชื้อ (Mupirocin/Gentamicin cream) และยึดตรึงสาย (Catheter immobilization) ไม่ให้ดึงรั้ง", @"morning", true),
+                    new NicNocActivityItem(@"ประเมินและทบทวนขั้นตอนการเปลี่ยนถ่ายน้ำยาและการดูแลแผลแบบสาธิตย้อนกลับ (Teach-back) กับผู้ป่วยและผู้ดูแลเพื่อป้องกันการปนเปื้อนเมื่อกลับบ้าน", @"afternoon", true),
+                    new NicNocActivityItem(@"ตรวจสอบข้อต่อ Transfer set และสายเครื่องล้างไตอัตโนมัติ (APD cycler) ไม่ให้หักพับ รั่วซึม หรือเกิดสัญญาณเตือนการระบายน้ำยาขัดข้องตลอดคืน", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): เปลี่ยนถ่ายน้ำยา CAPD/APD ได้เรียบร้อยตามหลักปลอดเชื้อ น้ำยาที่ปล่อยออกสีเหลืองใสไม่ขุ่น ไม่มีไฟบริน ได้กำไรน้ำ (UF) ตามเกณฑ์ ไม่มีไข้ ไม่ปวดท้อง แผล Exit-site แห้งสะอาดไม่บวมแดง"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00025",
+                @"เสี่ยงต่อความไม่สมดุลของสารน้ำ เกลือแร่ และภาวะของเสียคั่ง (Risk for Imbalanced Fluid Volume: Uremic Complications & Hyperkalemia)",
+                @"2. Nutrition (ภาวะโภชนาการและสารน้ำ)",
+                @"การล้างไตและโรคไต",
+                @"การทำงานของไตลดลงอย่างรุนแรง (ESRD/AKI) ไม่สามารถขับน้ำ โพแทสเซียม ฟอสเฟต กรด และของเสียยูเรียออกจากร่างกายได้ตามปกติ เสี่ยงน้ำท่วมปอด หัวใจเต้นผิดจังหวะจากโพแทสเซียมสูง และภาวะยูรีเมีย (Uremia)",
+                @"ผู้ป่วยบ่นอ่อนเพลีย เบื่ออาหาร คลื่นไส้ คันตามผิวหนัง นอนราบไม่ได้ หรือรู้สึกใจสั่น แขนขาอ่อนแรง",
+                @"ผลเลือดพบ BUN/Cr สูง, Serum K+ > 5.5 mEq/L, HCO3- ต่ำ (Metabolic acidosis), ฟอสเฟตสูง, มีอาการบวมกดบุ๋ม (Pitting edema), ฟังปอดมีเสียง Crepitation หรือพบสัญญาณ Uremic encephalopathy (ซึม สับสน Asterixis) / เลือดออกง่าย",
+                @"ความสมดุลของสารน้ำ เกลือแร่ และความปลอดภัยจากภาวะยูรีเมีย (Fluid Balance: NOC 0601 / Electrolyte & Acid/Base Balance: NOC 0606) - ระดับโพแทสเซียม (K+ 3.5-5.0 mEq/L) และเกลือแร่อยู่ในเกณฑ์ปลอดภัย คลื่นไฟฟ้าหัวใจปกติ ไม่มีน้ำท่วมปอด (SpO2 ≥ 95%) และไม่เกิดภาวะแทรกซ้อนรุนแรงจากยูรีเมีย (Uremic encephalopathy/pericarditis/bleeding)",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ชั่งน้ำหนักตัวทุกเช้าเวลาเดียวกัน ติดตามผลเลือด BUN, Cr, K+, Na+, HCO3-, Ca2+, PO4 และดูแลอาหารโรคไตจำกัดโซเดียม โพแทสเซียม และฟอสเฟต (Renal low-K/Na/PO4 diet)", @"morning", true),
+                    new NicNocActivityItem(@"บันทึก Strict I/O และจำกัดปริมาณน้ำดื่มตามแผนการรักษา เฝ้าระวังภาวะแทรกซ้อนจากของเสียคั่ง (Uremic encephalopathy: ซึม สับสน มือสั่น Asterixis, เยื่อหุ้มหัวใจอักเสบ Pericardial friction rub, เลือดออกง่าย) และติดตาม EKG คัดกรอง Hyperkalemia (Peaked T wave, Widened QRS)", @"all", true),
+                    new NicNocActivityItem(@"บริหารยาจับฟอสเฟตพร้อมอาหาร (Phosphate binders), ยาขับโพแทสเซียม (Kalimate/SPS) หรือยาฉุกเฉินลดโพแทสเซียม (10% Calcium gluconate, RI + 50% Glucose) และเตรียมความพร้อมส่งฟอกเลือดฉุกเฉินหากมีข้อบ่งชี้ AEIOU", @"afternoon", true),
+                    new NicNocActivityItem(@"จัดท่านอนศีรษะสูงเฝ้าระวังอาการหอบเหนื่อยตอนกลางคืน (Orthopnea/PND), ติดตาม SpO2 และดูแลผิวหนังชุ่มชื้นบรรเทาอาการคันจากของเสียคั่ง (Uremic pruritus)", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): สมดุลน้ำและเกลือแร่ดีขึ้น ค่า K+ ลดลงสู่เกณฑ์ปลอดภัย คลื่นไฟฟ้าหัวใจปกติ หายใจสะดวกไม่มีอาการหอบเหนื่อยหรือน้ำท่วมปอด รู้สึกตัวดีไม่ซึมสับสน ไม่มีเลือดออกผิดปกติ"
+            ));
+            // === หมวด "วิกฤตและอายุรกรรม" (4 แผนการพยาบาล) ===
+            list.Add(new NicNocDiagnosisItem(
+                @"00030",
+                @"การแลกเปลี่ยนก๊าซบกพร่องจากลิ่มเลือดอุดกั้นในปอด / ภาวะหายใจล้มเหลว (Impaired Gas Exchange: Acute PE / Respiratory Failure)",
+                @"3. Elimination and Exchange (การขับถ่ายและการแลกเปลี่ยน)",
+                @"วิกฤตและอายุรกรรม",
+                @"การอุดกั้นหลอดเลือดแดงปอดจากลิ่มเลือด (Acute Pulmonary Embolism) ทำให้เกิดความไม่สมดุลระหว่างการระบายอากาศและการไหลเวียนเลือด (V/Q mismatch), ภาวะหัวใจห้องล่างขวาทำงานหนัก (RV strain) และเนื้อปอดแลกเปลี่ยนออกซิเจนลดลง",
+                @"ผู้ป่วยบ่นหายใจเหนื่อยหอบเฉียบพลัน เจ็บหน้าอกแปลบเวลาหายใจเข้าลึกๆ (Pleuritic chest pain) ใจสั่น รู้สึกหวิวคล้ายจะเป็นลม",
+                @"หายใจเร็ว RR > 24-30/min, SpO2 < 92-94% on room air, ชีพจรเต้นเร็ว Tachycardia HR > 100-110/min, ผล CTA chest พบลิ่มเลือดอุดกั้นในปอด (PE) หรือ ABG พบ Hypoxemia, ได้รับยาต้านการแข็งตัวของเลือด (Anticoagulant: Heparin/LMWH/DOAC)",
+                @"ประสิทธิภาพการแลกเปลี่ยนก๊าซและความปลอดภัยจากการรักษาด้วยยาต้านการแข็งตัวของเลือด (Respiratory Status: Gas Exchange NOC 0402) - SpO2 ≥ 94-95%, RR 16-22/min, อาการหอบเหนื่อยและเจ็บหน้าอกลดลง สัญญาณชีพคงที่ และไม่เกิดภาวะเลือดออกรุนแรง (Major bleeding) จากยาต้านการแข็งตัวของเลือด",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ติดตามสัญญาณชีพ SpO2 อัตราและลักษณะการหายใจอย่างต่อเนื่อง ดูแลให้ Oxygen therapy ตามแผนการรักษาเพื่อคง SpO2 ≥ 94% จัดท่านอนศีรษะสูง 45 องศา (Semi-Fowler's) และเฝ้าระวังภาวะเลือดออก (Bleeding precautions: จ้ำเลือด ปัสสาวะเป็นเลือด ถ่ายดำ เลือดออกในสมอง) จากยา Anticoagulant/Thrombolytic", @"all", true),
+                    new NicNocActivityItem(@"ติดตามผลตรวจ ABG, D-dimer, aPTT/INR (ปรับยา Heparin/Warfarin ตามเป้าหมาย), Troponin/BNP และคลื่นไฟฟ้าหัวใจประเมินภาวะหัวใจห้องล่างขวาทำงานหนัก (RV strain)", @"morning", true),
+                    new NicNocActivityItem(@"จำกัดกิจกรรมบนเตียงในช่วงวิกฤตและค่อยๆ เพิ่มกิจกรรมตามความคงที่ของระบบไหลเวียนโลหิต (Hemodynamic stability) พร้อมแนะนำการป้องกันภาวะ DVT ซ้ำ", @"afternoon", true),
+                    new NicNocActivityItem(@"เฝ้าระวังอาการทรุดลงเฉียบพลันตลอดคืน เช่น SpO2 ลดต่ำลง หัวใจเต้นเร็วผิดปกติ ความดันตก เจ็บหน้าอกรุนแรง หรือไอเป็นเลือด (Hemoptysis) และเตรียมอุปกรณ์ช่วยหายใจพร้อมใช้", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): การแลกเปลี่ยนก๊าซดีขึ้น SpO2 96-98% หายใจสะดวกขึ้น RR 18-20/min อาการเจ็บหน้าอกลดลง สัญญาณชีพคงที่ ผล aPTT/INR อยู่ในช่วงเป้าหมาย และไม่พบภาวะเลือดออกผิดปกติ"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00029",
+                @"ปริมาณเลือดที่สูบฉีดออกจากหัวใจลดลงและหัวใจเต้นผิดจังหวะ (Decreased Cardiac Output: Atrial Fibrillation / Arrhythmia)",
+                @"4. Activity/Rest (กิจกรรมและการพักผ่อน)",
+                @"วิกฤตและอายุรกรรม",
+                @"การนำไฟฟ้าหัวใจผิดปกติ (Atrial Fibrillation with RVR / Supraventricular or Ventricular Arrhythmia) ทำให้หัวใจห้องบนบีบตัวไม่มีประสิทธิภาพ อัตราการเต้นหัวใจเร็วหรือไม่สม่ำเสมอ และเสี่ยงเกิดลิ่มเลือดอุดตันสมอง",
+                @"ผู้ป่วยบ่นใจสั่น หวิวๆ แน่นหน้าอก เหนื่อยง่ายเวลาออกแรง หรือมีอาการหน้ามืดวิงเวียนศีรษะ",
+                @"Monitor EKG พบจังหวะหัวใจเต้นผิดจังหวะ (AF / Irregularly irregular rhythm) HR > 110-130/min, คลำชีพจรไม่สม่ำเสมอพบ Pulse deficit (Apical > Radial), ความดันโลหิตอาจต่ำลง ปลายมือปลายเท้าเย็น หรือปัสสาวะออกลดลง",
+                @"ประสิทธิภาพการสูบฉีดเลือดของหัวใจและการควบคุมจังหวะหัวใจ (Cardiac Pump Effectiveness: NOC 0400) - อัตราการเต้นหัวใจควบคุมได้ในเกณฑ์เป้าหมาย (HR 60-100/min หรือกลับสู่ Sinus rhythm), สัญญาณชีพคงที่ ไม่มีอาการเจ็บหน้าอก หน้ามืด หรือปลายมือเย็น, ปัสสาวะออก ≥ 0.5 mL/kg/hr และไม่เกิดภาวะแทรกซ้อนลิ่มเลือดหรือเลือดออก",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ติดตามคลื่นไฟฟ้าหัวใจต่อเนื่อง (Continuous EKG monitoring) นับชีพจรยอดหัวใจเทียบชีพจรข้อมือ (Apical-Radial pulse deficit) ประเมินสัญญาณชีพและอวัยวะส่วนปลาย (ระดับความรู้สึกตัว สีผิว ปลายมืออุ่น ปัสสาวะ) บริหารยาควบคุมอัตรา/จังหวะหัวใจ (Beta-blocker/CCBs/Digoxin/Amiodarone) และเฝ้าระวังเลือดออกจากยาต้านการแข็งตัวของเลือด", @"all", true),
+                    new NicNocActivityItem(@"ตรวจคลื่นไฟฟ้าหัวใจ 12-Lead EKG ตามแผนการรักษา ติดตามผลเกลือแร่ K+, Mg2+ (รักษาระดับ K+ > 4.0, Mg2+ > 2.0 ป้องกัน Arrhythmia) ค่า INR และการทำงานของต่อมไทรอยด์ (TFT)", @"morning", true),
+                    new NicNocActivityItem(@"แนะนำหลีกเลี่ยงสิ่งกระตุ้นหัวใจเต้นเร็ว (กาเฟอีน แอลกอฮอล์ ความเครียด) และประเมินอาการหน้ามืดหรือความดันตกขณะเปลี่ยนท่า (Orthostatic check) หลังได้รับยาควบคุมชีพจร", @"afternoon", true),
+                    new NicNocActivityItem(@"เฝ้าระวังอาการใจสั่น หอบเหนื่อย อัตราการเต้นหัวใจพุ่งสูง (RVR) และคัดกรองสัญญาณเตือนโรคหลอดเลือดสมองเฉียบพลัน (FAST / Stroke signs) ตลอดช่วงกลางคืน", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): อัตราการเต้นหัวใจควบคุมได้ดี HR 72-88/min สัญญาณชีพคงที่ อาการใจสั่นและเหนื่อยลดลง ปลายมืออุ่นดี ปัสสาวะออกปกติ รู้สึกตัวดีไม่มีอาการทางระบบประสาทหรือภาวะเลือดออกผิดปกติ"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00039",
+                @"เสี่ยงต่อการสำลักจากการให้อาหารทางสายยาง (Risk for Aspiration: NG Tube / Enteral Feeding Care)",
+                @"11. Safety/Protection (ความปลอดภัย)",
+                @"วิกฤตและอายุรกรรม",
+                @"การได้รับอาหารและยาทางสายยางให้อาหาร (Nasogastric / Orogastric tube) ร่วมกับระดับความรู้สึกตัวลดลง กล้ามเนื้อหูรูดหลอดอาหารหย่อน การเคลื่อนไหวของกระเพาะอาหารช้า หรือตำแหน่งสายยางเลื่อนหลุด",
+                @"ผู้ป่วยหรือญาติกังวลเรื่องการสำลักอาหารทางสายยาง หรือผู้ป่วยบ่นแน่นท้อง คลื่นไส้ ระคายเคืองจมูกและลำคอ",
+                @"ผู้ป่วยคาสาย NG tube เพื่อรับอาหารทางสาย (BD / Continuous enteral feeding), ต้องตรวจสอบตำแหน่งสาย ความลึกที่ขีดกำหนด และปริมาณอาหารค้างในกระเพาะอาหาร (GRV) ก่อนให้ทุกมื้อเพื่อป้องกันการสำลักลงปอด",
+                @"การป้องกันการสำลักและภาวะโภชนาการที่เพียงพอ (Aspiration Prevention: NOC 1918 / Nutritional Status: NOC 1008) - รับอาหารและยาทางสายยางได้ครบตามแผนโดยไม่มีอาการไอ สำลัก อาเจียน หรือท้องอืด, GRV อยู่ในเกณฑ์ปลอดภัย (< 200-250 mL), SpO2 ≥ 95%, สาย NG อยู่ในตำแหน่งถูกต้องและไม่มีแผลกดทับที่รูจมูก",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ตรวจสอบตำแหน่งและความลึกของสาย NG tube (ขีดเครื่องหมายที่จมูก/ทดสอบเสียงลมหรือ pH) และประเมินปริมาณอาหารค้างในกระเพาะ (Gastric Residual Volume: GRV) ก่อนให้อาหารทุกมื้อ จัดศีรษะสูง 30-45 องศาตลอดเวลาที่ให้และคงไว้อย่างน้อย 30-60 นาทีหลังให้ พร้อมล้างสายด้วยน้ำสะอาด 30-50 mL ก่อนและหลังให้อาหาร/ยา", @"all", true),
+                    new NicNocActivityItem(@"ดูแลความสะอาดช่องปากและฟัน (Oral hygiene) ทุกเช้า-เย็น เปลี่ยนพลาสเตอร์ยึดสายและตรวจผิวหนังบริเวณรูจมูกป้องกันแผลกดทับ (Nasal pressure injury) พร้อมฟังเสียงการทำงานของลำไส้ (Bowel sounds) และประเมินภาวะโภชนาการประจำวัน", @"morning", true),
+                    new NicNocActivityItem(@"ติดตามภาวะไม่ทนต่ออาหารทางสายยาง (Feeding intolerance: ท้องเสีย ท้องอืด ปวดมวนท้อง คลื่นไส้อาเจียน หรืออาหารไหลย้อน) ปรับอัตราการหยดอาหารให้ช้าลงและรายงานแพทย์หาก GRV สูงซ้ำ", @"afternoon", true),
+                    new NicNocActivityItem(@"ตรวจสอบการยึดตรึงสาย NG tube ให้มั่นคงป้องกันผู้ป่วยดึงสาย คงระดับหัวเตียงสูง ≥ 30 องศาตลอดคืน และสังเกตอาการไอ เสมหะปนอาหาร หรือ SpO2 ลดลง", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): สาย NG tube อยู่ในตำแหน่งและความลึกเดิม ไม่มีแผลกดทับที่จมูก รับอาหารและยาทางสายได้ครบตามแผน GRV < 50 mL ไม่มีอาการไอ สำลัก อาเจียน หรือท้องอืด SpO2 97-99% ฟังปอดปกติ"
+            ));
+            list.Add(new NicNocDiagnosisItem(
+                @"00217",
+                @"เสี่ยงต่อปฏิกิริยาแพ้รุนแรง (Risk for Allergic Reaction: Anaphylaxis & Drug/Chemo Hypersensitivity)",
+                @"11. Safety/Protection (ความปลอดภัย)",
+                @"วิกฤตและอายุรกรรม",
+                @"การได้รับยาปฏิชีวนะ ยาเคมีบำบัด สารประกอบเลือด สารทึบแสง หรือสารก่อภูมิแพ้ที่มีโอกาสกระตุ้นปฏิกิริยาภูมิไวเกินเฉียบพลันชนิดรุนแรง (Anaphylaxis) และภาวะภูมิแพ้ซ้ำระยะสอง (Biphasic reaction)",
+                @"ผู้ป่วยบ่นคันตามตัว ผื่นลมพิษขึ้นเร็ว แน่นหน้าอก กลืนลำบาก รู้สึกปากบวม ตาบวม หายใจไม่อิ่ม หรือหน้ามืดใจสั่นหลังเริ่มให้ยา",
+                @"ตรวจพบผื่นลมพิษทั่วตัว (Urticaria), เปลือกตา/ริมฝีปากบวม (Angioedema), เสียงหายใจหวีด (Wheezing / Stridor), SpO2 ลดลง, ความดันโลหิตตกเฉียบพลัน (Anaphylactic shock) หรือปวดแสบแดงบริเวณเส้นเลือดที่ให้ยาเคมีบำบัด",
+                @"การควบคุมและป้องกันปฏิกิริยาแพ้รุนแรงทั่วร่างกาย (Allergic Response: Systemic NOC 0705) - ไม่มีภาวะทางเดินหายใจอุดกั้น (Airway patent, SpO2 ≥ 95%), สัญญาณชีพคงที่ BP อยู่ในเกณฑ์ปกติ ผื่นลมพิษและอาการบวมยุบลง ไม่เกิดภาวะ Biphasic anaphylaxis ซ้ำภายใน 4-12 ชั่วโมง และไม่เกิดการรั่วซึมของยาเคมีบำบัด",
+                new List<NicNocActivityItem> {
+                    new NicNocActivityItem(@"ตรวจสอบประวัติแพ้ยาและสายรัดข้อมือแพ้ยาอย่างเคร่งครัดก่อนบริหารยาทุกชนิด เฝ้าระวังสัญญาณแพ้รุนแรง (ผื่นลมพิษ ตาบวม/ปากบวม เสียง Stridor/Wheezing แน่นหน้าอก BP ตก) หากเกิดอาการให้หยุดยาต้นเหตุทันที เรียกทีมแพทย์ ให้ 0.1% Adrenaline IM หน้าขา ให้ออกซิเจนสูง และเปิดเส้นให้สารน้ำ 0.9% NSS ตามแนวทาง Anaphylaxis", @"all", true),
+                    new NicNocActivityItem(@"บริหารยาป้องกันการแพ้ล่วงหน้า (Pre-medication: Antihistamine / Corticosteroid) ตรงเวลาตามแผนการรักษา และตรวจประเมินตำแหน่งเส้นเลือด IV site อย่างใกล้ชิดขณะให้ยาเคมีบำบัดเพื่อป้องกันการรั่วซึม (Extravasation)", @"morning", true),
+                    new NicNocActivityItem(@"เฝ้าสังเกตอาการต่อเนื่องอย่างน้อย 4-12 ชั่วโมงหลังอาการสงบ เพื่อคัดกรองปฏิกิริยาแพ้ซ้ำระยะที่สอง (Biphasic anaphylactic reaction) พร้อมติดตาม V/S และ SpO2 เป็นระยะ", @"afternoon", true),
+                    new NicNocActivityItem(@"ติดตามการเปิดโล่งของทางเดินหายใจ SpO2 ผื่นผิวหนังตลอดคืน บันทึกประวัติยาที่แพ้ลงเวชระเบียน/ระบบ HIS และติดสายรัดข้อมือแพ้ยาพร้อมให้คำแนะนำผู้ป่วย/ญาติ", @"night", true)
+                },
+                @"ประเมินผลลัพธ์ (NOC Evaluation): ทางเดินหายใจโล่งดีไม่มี Stridor/Wheezing, SpO2 97-99%, สัญญาณชีพคงที่ BP ปกติ ผื่นลมพิษและอาการบวมยุบลง ไม่เกิดภาวะ Biphasic reaction ซ้ำ และบันทึกแจ้งเตือนประวัติแพ้ยาในระบบเรียบร้อยแล้ว"
+            ));
             return list;
         }
     }
@@ -15711,7 +16553,7 @@ if (diff.TotalSeconds <= 0) {
         }
 
         private void InitializeUI() {
-            this.Text = "🩺 ระบบแผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC - Focus Charting (DAR) v2.1.0";
+            this.Text = "🩺 ระบบแผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC - Focus Charting (DAR) v" + AppUpdater.CurrentVersion;
             this.Size = new Size(1020, 720);
             this.MinimumSize = new Size(880, 580);
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -15859,24 +16701,20 @@ if (diff.TotalSeconds <= 0) {
                 Width = 220,
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
-            cmbDomain.Items.AddRange(new object[] {
-                "ทั้งหมด (ทุกหมวดหมู่)",
-                "ความปวดและการบรรเทา",
-                "การเคลื่อนไหวและกระดูก",
-                "ความปลอดภัยของผู้ป่วย",
-                "การติดเชื้อและการหายของแผล",
-                "ผิวหนังและแผลกดทับ",
-                "ระบบทางเดินหายใจ",
-                "สารน้ำและเกลือแร่",
-                "ระบบขับถ่าย",
-                "จิตสังคมและความรู้"
-            });
+            var allNicNoc = NicNocCatalog.GetAll();
+            cmbDomain.Items.Add("ทั้งหมด (ทุกหมวดหมู่)");
+            var seenCats = new HashSet<string>();
+            foreach (var diag in allNicNoc) {
+                if (!string.IsNullOrEmpty(diag.Category) && seenCats.Add(diag.Category)) {
+                    cmbDomain.Items.Add(diag.Category);
+                }
+            }
             cmbDomain.SelectedIndex = 0;
             cmbDomain.SelectedIndexChanged += (s, e) => FilterDiagnoses();
             pnlLeftTop.Controls.Add(cmbDomain);
 
             lblCountBadge = new Label {
-                Text = "20 รายการ",
+                Text = string.Format("{0} รายการ", allNicNoc.Count),
                 ForeColor = Color.FromArgb(79, 70, 229),
                 Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
                 Location = new Point(234, 42),
@@ -16256,7 +17094,12 @@ if (diff.TotalSeconds <= 0) {
 
         private void RenderActivities() {
             pnlActivities.SuspendLayout();
+            var oldChks = new List<Control>();
+            foreach (Control c in pnlActivities.Controls) oldChks.Add(c);
             pnlActivities.Controls.Clear();
+            foreach (Control c in oldChks) {
+                try { c.Dispose(); } catch {}
+            }
             activityCheckboxes.Clear();
 
             if (activeItem != null) {
@@ -16314,7 +17157,7 @@ if (diff.TotalSeconds <= 0) {
             }
 
             sb.AppendLine("[A - ACTION / NIC]:");
-            var selectedActs = activeItem.Interventions.FindAll(a => a.IsChecked);
+            var selectedActs = activeItem.Interventions.FindAll(a => a.IsChecked && (activeShift == "all" || a.Shift == "all" || a.Shift == activeShift));
             if (selectedActs.Count > 0) {
                 foreach (var a in selectedActs) {
                     sb.AppendFormat("- {0}\r\n", a.Text);
@@ -16373,13 +17216,18 @@ if (diff.TotalSeconds <= 0) {
             }
 
             int maxBeds = (context != null) ? context.TotalBeds : (Program.CurrentContext != null ? Program.CurrentContext.TotalBeds : 30);
-            if (bedNum >= 1 && bedNum <= maxBeds) {
-                currentBed = bedNum;
-                if (cmbBedSelector != null && cmbBedSelector.SelectedIndex != bedNum - 1) {
-                    cmbBedSelector.SelectedIndex = bedNum - 1;
+            if (cmbBedSelector != null && cmbBedSelector.Items.Count != maxBeds) {
+                cmbBedSelector.Items.Clear();
+                for (int i = 1; i <= maxBeds; i++) {
+                    cmbBedSelector.Items.Add(string.Format("เตียง {0:D2}", i));
                 }
-                UpdateBottomButtons();
             }
+            if (bedNum < 1 || bedNum > maxBeds) bedNum = 1;
+            currentBed = bedNum;
+            if (cmbBedSelector != null && bedNum - 1 < cmbBedSelector.Items.Count && cmbBedSelector.SelectedIndex != bedNum - 1) {
+                cmbBedSelector.SelectedIndex = bedNum - 1;
+            }
+            UpdateBottomButtons();
 
             this.Show();
             this.WindowState = FormWindowState.Normal;
