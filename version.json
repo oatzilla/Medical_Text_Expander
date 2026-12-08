@@ -1,8 +1,8 @@
 {
-  "version": "2.2.1",
+  "version": "2.2.2",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2026-12-08",
   "release_date": "2026-12-08",
-  "changelog": "- เพิ่มระบบสร้างใบนัดผู้ป่วยชั่วคราว (TUH Temporary Appointment Slip) พร้อมบาร์โค้ด HN อัตโนมัติ ค้นหาหน่วยตรวจ/คลินิกย่อย ค้นหาชื่อแพทย์ด้วยเลข ว. และพิมพ์ขนาด A4/A5 ครบทั้งในโปรแกรม Desktop (ปุ่มแถบบน, ปุ่มคีย์ด่วน, เมนู Tray และคลังเอกสาร templates/ใบนัดชั่วคราว.html) และ Web & Mobile Cloud Portal (appointment.html)"
+  "changelog": "- ปรับหน้าฟอร์มใบนัดผู้ป่วยชั่วคราว (appointment.html / ใบนัดชั่วคราว.html): ย้ายแถบเครื่องมือทั้งหมดไปไว้ด้านซ้าย (Sticky Left Sidebar พร้อมปุ่มซ่อน/แสดง) และเพิ่มระบบย่อ-ขยายพอดีหน้าจออัตโนมัติ (Auto Fit) เพื่อให้เห็นใบนัด A4 เต็มแผ่นตั้งแต่หัวถึงท้ายโดยไม่ต้องเลื่อนจอ ขณะที่การสั่งพิมพ์ A4/A5 ยังคงขนาดมาตรฐาน 100%"
 }

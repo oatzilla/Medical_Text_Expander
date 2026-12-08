@@ -37,65 +37,155 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* ===== Screen-only Toolbar ===== */
+    body {
+      display: flex;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+
+    /* ===== Screen-only Left Sidebar Toolbar ===== */
     .toolbar-wrap {
       position: sticky;
       top: 0;
+      align-self: flex-start;
       z-index: 100;
+      width: 315px;
+      flex-shrink: 0;
+      height: 100vh;
+      overflow-y: auto;
       background: #0f172a;
       color: #f8fafc;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 2px 0 14px rgba(0, 0, 0, 0.22);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .toolbar-wrap::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .toolbar-wrap::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+
+    .toolbar-wrap::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+
+    body.sidebar-collapsed .toolbar-wrap {
+      display: none;
+    }
+
+    .sidebar-reopen-btn {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 200;
+      font-family: var(--font-main);
+      font-size: 13px;
+      font-weight: 700;
+      background: #0f172a;
+      color: #fff;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    }
+
+    .sidebar-reopen-btn:hover {
+      background: #1e293b;
+    }
+
+    body.sidebar-collapsed .sidebar-reopen-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
 
     .toolbar {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 10px 16px;
+      padding: 12px 14px;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
+      flex-direction: column;
       gap: 10px;
+    }
+
+    .toolbar-header-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
     }
 
     .toolbar-title {
       display: flex;
       flex-direction: column;
       gap: 2px;
+      min-width: 0;
     }
 
     .toolbar-title strong {
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 700;
-      letter-spacing: 0.2px;
+      letter-spacing: 0.1px;
+      line-height: 1.3;
     }
 
     .toolbar-title span {
-      font-size: 12px;
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.35;
+    }
+
+    .sidebar-collapse-btn {
+      font-family: var(--font-main);
+      font-size: 11.5px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       color: #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .sidebar-collapse-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
     }
 
     .toolbar-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
     }
 
     .btn {
       font-family: var(--font-main);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       border: 1px solid rgba(255, 255, 255, 0.18);
       background: rgba(255, 255, 255, 0.1);
       color: #fff;
-      padding: 6px 12px;
+      padding: 6px 9px;
       border-radius: 6px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      gap: 5px;
       transition: background 0.15s ease, transform 0.05s ease;
+    }
+
+    .btn-full {
+      grid-column: 1 / -1;
+      padding: 8px 12px;
+      font-size: 13.5px;
     }
 
     .btn:hover {
@@ -140,26 +230,53 @@
     }
 
     .toolbar-sub-inner {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 7px 16px;
+      padding: 10px 14px;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
+      flex-direction: column;
+      gap: 7px;
       font-size: 12.5px;
       color: #cbd5e1;
+    }
+
+    .toolbar-sub-inner + .toolbar-sub-inner {
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .sidebar-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      color: #e2e8f0;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+
+    .sidebar-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sidebar-row > * {
+      min-width: 0;
+    }
+
+    .sidebar-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
     .toolbar-sub select {
       font-family: var(--font-main);
       font-size: 12.5px;
-      padding: 3px 8px;
+      padding: 5px 8px;
       border-radius: 5px;
       border: 1px solid #475569;
       background: #0f172a;
       color: #f8fafc;
-      max-width: 270px;
+      width: 100%;
     }
 
     .toolbar-sub-row-clinic {
@@ -167,15 +284,11 @@
       border-top: 1px solid rgba(255, 255, 255, 0.08);
     }
 
-    .toolbar-sub-row-clinic .toolbar-sub-inner {
-      padding: 8px 16px;
-    }
-
     .clinic-select-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      width: 100%;
     }
 
     .clinic-badge {
@@ -190,28 +303,28 @@
 
     .doc-status-badge {
       font-size: 11.5px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      white-space: nowrap;
+      padding: 3px 8px;
+      border-radius: 6px;
       display: none;
+      line-height: 1.3;
     }
 
     .doc-status-badge.found {
-      display: inline-block;
+      display: block;
       color: #6ee7b7;
       background: rgba(16, 185, 129, 0.16);
       border: 1px solid rgba(16, 185, 129, 0.4);
     }
 
     .doc-status-badge.missing {
-      display: inline-block;
+      display: block;
       color: #fde68a;
       background: rgba(245, 158, 11, 0.16);
       border: 1px solid rgba(245, 158, 11, 0.4);
     }
 
     .doc-status-badge.loading {
-      display: inline-block;
+      display: block;
       color: #93c5fd;
       background: rgba(59, 130, 246, 0.16);
       border: 1px solid rgba(59, 130, 246, 0.4);
@@ -242,16 +355,17 @@
 
     .doc-lookup-wrap {
       position: relative;
-      display: inline-flex;
+      display: flex;
       align-items: center;
+      width: 100%;
     }
 
     .doc-live-dropdown {
       position: absolute;
       top: calc(100% + 4px);
       left: 0;
-      min-width: 340px;
-      max-width: 440px;
+      right: 0;
+      width: 100%;
       max-height: 240px;
       overflow-y: auto;
       background: #0f172a;
@@ -471,12 +585,13 @@
     .toolbar-sub input[type="text"] {
       font-family: var(--font-main);
       font-size: 12.5px;
-      padding: 3px 8px;
+      padding: 5px 8px;
       border-radius: 5px;
       border: 1px solid #475569;
       background: #0f172a;
       color: #f8fafc;
       outline: none;
+      width: 100%;
     }
 
     .toolbar-sub input[type="text"]:focus {
@@ -491,22 +606,16 @@
       white-space: nowrap;
     }
 
-    .toolbar-divider {
-      width: 1px;
-      height: 18px;
-      background: rgba(255, 255, 255, 0.16);
-      margin: 0 4px;
-    }
-
     .chip-btn {
       font-family: var(--font-main);
       font-size: 12px;
-      padding: 3px 9px;
-      border-radius: 999px;
+      padding: 4px 9px;
+      border-radius: 6px;
       border: 1px solid #475569;
       background: #0f172a;
       color: #e2e8f0;
       cursor: pointer;
+      text-align: left;
     }
 
     .chip-btn:hover {
@@ -538,9 +647,14 @@
 
     /* ===== Paper Container ===== */
     .workspace {
-      padding: 22px 12px 48px;
+      flex: 1;
+      min-width: 0;
+      min-height: 100vh;
+      padding: 12px 18px 24px;
       display: flex;
       justify-content: center;
+      align-items: flex-start;
+      overflow-x: auto;
     }
 
     .sheet {
@@ -553,6 +667,31 @@
       flex-direction: column;
       position: relative;
       overflow: hidden;
+      zoom: var(--sheet-zoom, 1);
+    }
+
+    @media (max-width: 1024px) {
+      body {
+        display: block;
+      }
+
+      .toolbar-wrap {
+        position: static;
+        width: 100%;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .sidebar-collapse-btn,
+      .sidebar-reopen-btn {
+        display: none !important;
+      }
+
+      .workspace {
+        min-height: auto;
+        padding: 14px 10px 32px;
+      }
     }
 
     .sheet > *:not(.watermark-layer) {
@@ -1072,7 +1211,7 @@
 
     /* ===== A5 Preview Scale ===== */
     body.size-a5 .sheet {
-      zoom: 0.707;
+      zoom: var(--sheet-zoom, 0.707);
     }
 
     /* ===== Print Rules ===== */
@@ -1081,6 +1220,7 @@
         background: #fff !important;
         margin: 0 !important;
         padding: 0 !important;
+        display: block !important;
       }
 
       .no-print {
@@ -1090,7 +1230,9 @@
       .workspace {
         padding: 0 !important;
         margin: 0 !important;
+        min-height: 0 !important;
         display: block !important;
+        overflow: visible !important;
       }
 
       .sheet {
@@ -1100,6 +1242,7 @@
         height: 296mm !important;
         min-height: 296mm !important;
         overflow: hidden !important;
+        zoom: 1 !important;
       }
 
       body.size-a5 .sheet {
@@ -1131,78 +1274,115 @@
 </head>
 <body>
 
-  <!-- ===== Screen-only Control Bar ===== -->
-  <div class="toolbar-wrap no-print">
+  <!-- ===== Screen-only Reopen Sidebar Button ===== -->
+  <button type="button" class="sidebar-reopen-btn no-print" onclick="toggleSidebar(false)" title="แสดงแถบเครื่องมือด้านซ้าย">☰ แถบเครื่องมือ</button>
+
+  <!-- ===== Screen-only Left Sidebar Control Bar ===== -->
+  <aside class="toolbar-wrap no-print" id="sidebarToolbar">
     <div class="toolbar">
-      <div class="toolbar-title">
-        <strong>Template ใบนัดผู้ป่วย — รพ.ธรรมศาสตร์เฉลิมพระเกียรติ</strong>
-        <span>คลิกพิมพ์ข้อมูลลงในช่องบนใบนัดได้โดยตรง • บาร์โค้ด HN สร้างอัตโนมัติ</span>
+      <div class="toolbar-header-row">
+        <div class="toolbar-title">
+          <strong>Template ใบนัดผู้ป่วย</strong>
+          <span>รพ.ธรรมศาสตร์เฉลิมพระเกียรติ • บาร์โค้ด HN อัตโนมัติ</span>
+        </div>
+        <button type="button" class="sidebar-collapse-btn" onclick="toggleSidebar(true)" title="ซ่อนแถบเมนูด้านซ้าย">◀ ซ่อน</button>
       </div>
       <div class="toolbar-actions">
-        <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ พิมพ์ / บันทึก PDF</button>
+        <button type="button" class="btn btn-primary btn-full" onclick="window.print()">🖨️ พิมพ์ / บันทึก PDF</button>
         <button type="button" class="btn" onclick="clearPatientFields()">🧹 ล้างข้อมูลผู้ป่วย</button>
-        <button type="button" class="btn" onclick="fillSampleData()">📋 ใส่ข้อมูลตัวอย่าง</button>
-        <button type="button" class="btn btn-success" onclick="saveClinicDefaults()">💾 บันทึกค่าประจำคลินิก</button>
+        <button type="button" class="btn" onclick="fillSampleData()">📋 ใส่ตัวอย่าง</button>
+        <button type="button" class="btn btn-success" onclick="saveClinicDefaults()">💾 บันทึกค่าคลินิก</button>
         <button type="button" class="btn btn-warn" onclick="resetAllDefaults()">↺ รีเซ็ตเริ่มต้น</button>
       </div>
     </div>
+
     <div class="toolbar-sub toolbar-sub-row-clinic">
       <div class="toolbar-sub-inner">
-        <div class="clinic-select-group">
-          <span style="color: #e2e8f0; font-weight: 600;">หน่วยตรวจ (ห้องตรวจ):</span>
-          <input type="text" id="unitSearchInput" placeholder="ค้นหาหน่วยตรวจ..." style="width: 135px;" oninput="filterUnitOptions()" />
-          <select id="unitSelect" onchange="onUnitSelectChange()" style="width: 245px;"></select>
-        </div>
-        <div class="clinic-select-group">
-          <span style="color: #e2e8f0; font-weight: 600;">คลินิกย่อย:</span>
-          <select id="subclinicSelect" onchange="onSubclinicSelectChange()" style="width: 235px;"></select>
+        <div class="sidebar-section-head">
+          <span>🏥 หน่วยตรวจ (ห้องตรวจ)</span>
           <span class="clinic-badge" id="clinicCountBadge">0 หน่วย</span>
         </div>
-      </div>
-      <div class="toolbar-sub-inner" style="padding-top: 0;">
         <div class="clinic-select-group">
-          <span style="color: #e2e8f0; font-weight: 600;">ค้นหาแพทย์ด้วยเลข ว.:</span>
+          <input type="text" id="unitSearchInput" placeholder="ค้นหาหน่วยตรวจหรือคลินิก..." oninput="filterUnitOptions()" />
+          <select id="unitSelect" onchange="onUnitSelectChange()"></select>
+        </div>
+        <div class="clinic-select-group" style="margin-top: 2px;">
+          <span style="color: #cbd5e1; font-weight: 600; font-size: 12px;">คลินิกย่อย:</span>
+          <select id="subclinicSelect" onchange="onSubclinicSelectChange()"></select>
+        </div>
+      </div>
+
+      <div class="toolbar-sub-inner">
+        <div class="sidebar-section-head">
+          <span>👨‍⚕️ ค้นหาแพทย์ด้วยเลข ว.</span>
+        </div>
+        <div class="clinic-select-group">
           <div class="doc-lookup-wrap">
-            <input type="text" id="doctorLcnoInput" placeholder="กรอกเลข ว. (เช่น 36000) หรือชื่อแพทย์" style="width: 215px;" oninput="lookupDoctorByLcno()" onkeydown="if(event.key==='Enter'){event.preventDefault();lookupDoctorByLcno(true);}" />
+            <input type="text" id="doctorLcnoInput" placeholder="กรอกเลข ว. (เช่น 36000) หรือชื่อแพทย์" oninput="lookupDoctorByLcno()" onkeydown="if(event.key==='Enter'){event.preventDefault();lookupDoctorByLcno(true);}" />
             <div id="doctorLiveDropdown" class="doc-live-dropdown"></div>
           </div>
           <span id="doctorLookupStatus" class="doc-status-badge"></span>
-          <button type="button" class="chip-btn" onclick="saveCurrentDoctorQuick()" title="บันทึกเลข ว. และชื่อแพทย์ที่กรอกบนใบนัดเพิ่มเติม">+ จำแพทย์ใหม่</button>
-          <button type="button" class="chip-btn" onclick="openDoctorModal()">👨‍⚕️ รายชื่อแพทย์ (<span id="doctorCountSpan">0</span>)</button>
+          <div class="sidebar-row">
+            <button type="button" class="chip-btn" style="flex: 1; text-align: center;" onclick="saveCurrentDoctorQuick()" title="บันทึกเลข ว. และชื่อแพทย์ที่กรอกบนใบนัดเพิ่มเติม">+ จำแพทย์ใหม่</button>
+            <button type="button" class="chip-btn" style="flex: 1.25; text-align: center;" onclick="openDoctorModal()">👨‍⚕️ รายชื่อ (<span id="doctorCountSpan">0</span>)</button>
+          </div>
         </div>
       </div>
     </div>
+
     <div class="toolbar-sub">
       <div class="toolbar-sub-inner">
-        <span>ขนาดกระดาษพิมพ์:</span>
-        <select id="paperSizeSelect" onchange="changePaperSize(this.value)">
-          <option value="a4" selected>A4 (เต็มแผ่น — ค่าเริ่มต้น)</option>
-          <option value="a5">A5 (ครึ่งแผ่น A4)</option>
-        </select>
-
-        <span class="toolbar-divider"></span>
-
-        <label>
-          <input type="checkbox" id="watermarkToggle" checked onchange="updateWatermark()" />
-          <span>ลายน้ำ:</span>
-        </label>
-        <input type="text" id="watermarkMainInput" value="ใบนัดชั่วคราว" placeholder="ข้อความหลัก" style="width: 118px;" oninput="updateWatermark()" />
-        <input type="text" id="watermarkSubInput" value="รอบันทึกนัดจริงในระบบ" placeholder="ข้อความรอง (ไม่ใส่ก็ได้)" style="width: 155px;" oninput="updateWatermark()" />
-        <select id="watermarkStrength" onchange="updateWatermark()" title="ความเข้มลายน้ำ">
-          <option value="wm-light">อ่อน</option>
-          <option value="wm-medium" selected>ปานกลาง</option>
-          <option value="wm-dark">เข้ม</option>
-        </select>
+        <div class="sidebar-section-head">
+          <span>📄 กระดาษ & การแสดงผล</span>
+        </div>
+        <div class="clinic-select-group">
+          <span style="font-size: 12px; color: #94a3b8;">ขนาดกระดาษพิมพ์:</span>
+          <select id="paperSizeSelect" onchange="changePaperSize(this.value)">
+            <option value="a4" selected>A4 (เต็มแผ่น — ค่าเริ่มต้น)</option>
+            <option value="a5">A5 (ครึ่งแผ่น A4)</option>
+          </select>
+        </div>
+        <div class="clinic-select-group">
+          <span style="font-size: 12px; color: #94a3b8;">ขนาดพรีวิวบนหน้าจอ (ไม่กระทบการพิมพ์):</span>
+          <select id="screenZoomSelect" onchange="applyScreenZoom()">
+            <option value="fit" selected>พอดีหน้าจอเต็มแผ่น (Auto Fit)</option>
+            <option value="1">100% (ขนาดจริง A4)</option>
+            <option value="0.9">90%</option>
+            <option value="0.82">82%</option>
+            <option value="0.75">75%</option>
+          </select>
+        </div>
       </div>
-      <div class="toolbar-sub-inner" style="padding-top: 0;">
-        <span>ข้อความลัด (ช่องนัดมา):</span>
-        <button type="button" class="chip-btn" onclick="appendPurpose('นัดตรวจเลือด ให้งดน้ำงดอาหารหลังเที่ยงคืน **หากมียาความดัน กรุณาทานยาความดัน+น้ำเปล่าครึ่งแก้ว** (ตรวจเลือดก่อนเวลานัด 2 ชม.)')">+ นัดตรวจเลือด (NPO)</button>
-        <button type="button" class="chip-btn" onclick="appendPurpose('นัดมาเพื่อเอกซเรย์และพบแพทย์ตามนัด')">+ เอกซเรย์และพบแพทย์</button>
-        <button type="button" class="chip-btn" onclick="appendPurpose('+ EKG')">+ EKG</button>
-        <button type="button" class="chip-btn" onclick="appendPurpose('นัดมาฟังผลและรับยา')">+ ฟังผลและรับยา</button>
+
+      <div class="toolbar-sub-inner">
+        <div class="sidebar-row" style="justify-content: space-between;">
+          <label style="color: #e2e8f0; font-weight: 700;">
+            <input type="checkbox" id="watermarkToggle" checked onchange="updateWatermark()" />
+            <span>ลายน้ำบนใบนัด</span>
+          </label>
+          <select id="watermarkStrength" onchange="updateWatermark()" title="ความเข้มลายน้ำ" style="width: 96px;">
+            <option value="wm-light">อ่อน</option>
+            <option value="wm-medium" selected>ปานกลาง</option>
+            <option value="wm-dark">เข้ม</option>
+          </select>
+        </div>
+        <input type="text" id="watermarkMainInput" value="ใบนัดชั่วคราว" placeholder="ข้อความหลักลายน้ำ" oninput="updateWatermark()" />
+        <input type="text" id="watermarkSubInput" value="รอบันทึกนัดจริงในระบบ" placeholder="ข้อความรอง (ไม่ใส่ก็ได้)" oninput="updateWatermark()" />
+      </div>
+
+      <div class="toolbar-sub-inner">
+        <div class="sidebar-section-head">
+          <span>⚡ ข้อความลัด (ช่องนัดมา)</span>
+        </div>
+        <div class="sidebar-chips">
+          <button type="button" class="chip-btn" onclick="appendPurpose('นัดตรวจเลือด ให้งดน้ำงดอาหารหลังเที่ยงคืน **หากมียาความดัน กรุณาทานยาความดัน+น้ำเปล่าครึ่งแก้ว** (ตรวจเลือดก่อนเวลานัด 2 ชม.)')">+ นัดตรวจเลือด (NPO)</button>
+          <button type="button" class="chip-btn" onclick="appendPurpose('นัดมาเพื่อเอกซเรย์และพบแพทย์ตามนัด')">+ เอกซเรย์และพบแพทย์</button>
+          <button type="button" class="chip-btn" onclick="appendPurpose('+ EKG')">+ EKG</button>
+          <button type="button" class="chip-btn" onclick="appendPurpose('นัดมาฟังผลและรับยา')">+ ฟังผลและรับยา</button>
+        </div>
       </div>
     </div>
-  </div>
+  </aside>
 
   <!-- ===== Printable Appointment Slip ===== -->
   <main class="workspace">
@@ -1254,7 +1434,7 @@
           <input type="text" id="patientAge" class="field-input val-bold f-age" placeholder="ปี-ด-ว" autocomplete="off" />
           <span class="lbl">ปี</span>
           <span class="lbl">นัดพบแพทย์</span>
-          <input type="text" id="doctorName" class="field-input val-bold f-doctor" list="doctorDatalist" placeholder="ชื่อแพทย์ผู้นัด (หรือกรอกเลข ว. ด้านบน)" autocomplete="off" />
+          <input type="text" id="doctorName" class="field-input val-bold f-doctor" list="doctorDatalist" placeholder="ชื่อแพทย์ผู้นัด (หรือกรอกเลข ว. ด้านซ้าย)" autocomplete="off" />
           <datalist id="doctorDatalist"></datalist>
         </div>
 
@@ -1976,7 +2156,7 @@
       ta.focus();
     }
 
-    // ===== Paper Size Toggle =====
+    // ===== Paper Size & Screen Zoom Toggle =====
     function changePaperSize(mode) {
       const styleTag = document.getElementById('pageSizeStyle');
       if (mode === 'a5') {
@@ -1986,6 +2166,43 @@
         document.body.classList.remove('size-a5');
         styleTag.textContent = '@page { size: A4 portrait; margin: 0; }';
       }
+      applyScreenZoom();
+    }
+
+    function toggleSidebar(collapse) {
+      document.body.classList.toggle('sidebar-collapsed', !!collapse);
+      applyScreenZoom();
+    }
+
+    function applyScreenZoom() {
+      const sheet = document.getElementById('appointmentSheet');
+      if (!sheet) return;
+      const sel = document.getElementById('screenZoomSelect');
+      const mode = sel ? sel.value : 'fit';
+      const isA5 = document.body.classList.contains('size-a5');
+      const baseScale = isA5 ? 0.707 : 1;
+
+      if (mode !== 'fit') {
+        const manual = parseFloat(mode) || 1;
+        sheet.style.setProperty('--sheet-zoom', String(Number((manual * baseScale).toFixed(3))));
+        return;
+      }
+
+      if (window.innerWidth <= 1024) {
+        const availW = Math.max(300, window.innerWidth - 24);
+        const z = Math.min(baseScale, Math.max(0.45, availW / 794));
+        sheet.style.setProperty('--sheet-zoom', String(Number(z.toFixed(3))));
+        return;
+      }
+
+      const sidebarW = document.body.classList.contains('sidebar-collapsed') ? 0 : 315;
+      const availW = Math.max(400, window.innerWidth - sidebarW - 38);
+      const availH = Math.max(480, window.innerHeight - 28);
+      const fitH = availH / 1122;
+      const fitW = availW / 796;
+      const target = Math.min(baseScale, fitH, fitW);
+      const clamped = Math.max(0.55, target);
+      sheet.style.setProperty('--sheet-zoom', String(Number(clamped.toFixed(3))));
     }
 
     function formatBuildingText(unitCode, bldId, floorNo) {
@@ -2315,6 +2532,9 @@
       const adviceTa = document.getElementById('adviceText');
       adviceTa.addEventListener('input', () => autoGrowTextarea(adviceTa, 44));
       autoGrowTextarea(adviceTa, 44);
+
+      applyScreenZoom();
+      window.addEventListener('resize', applyScreenZoom);
     });
   </script>
 </body>
