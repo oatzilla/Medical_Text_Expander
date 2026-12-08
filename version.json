@@ -1,8 +1,8 @@
 {
-  "version": "2.2.0",
+  "version": "2.2.1",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2026-12-08",
   "release_date": "2026-12-08",
-  "changelog": "- แก้ไขปัญหาการซิงค์จำนวนเตียงข้ามเครื่องและป้องกันข้อมูลเตียงใหม่สูญหาย (Cross-Machine Bed-Count Sync & Upsert Fix): เปลี่ยนการบันทึกตาราง bed_notes และ Row 100/101/102 เป็น PostgREST Upsert (POST ?on_conflict=bed_number + Prefer: resolution=merge-duplicates), เพิ่มการตรวจจับ updated_at ของ Row 101 เพื่อซิงค์ TotalBeds แบบเรียลไทม์, รักษาข้อมูล TotalBeds และ bedsData ไม่ให้ถูกเขียนทับ, และปลดล็อกข้อจำกัดจำนวนเตียงคงที่ 30 เตียงในระบบย้ายเตียง/ComboBox ทั้ง Desktop และ Web\r\n- ขยายคลังข้อวินิจฉัยและกิจกรรมการพยาบาลจาก 121 เป็น 142 เทมเพลต (24 หมวดหมู่): เพิ่มหมวด 22 เวชศาสตร์ฟื้นฟู (.scirehab, .dysphagia, .neurobladder, .spasticity, .cardiopulmrehab, .prosthrehab), หมวด 23 การฟอกเลือด ล้างไตทางช่องท้อง และภาวะแทรกซ้อน (.hdprepost, .vascaccess, .idh, .dds, .capd, .pdperitonitis, .uremia), และหมวด 24 การดูแลผู้ป่วยหอผู้ป่วยที่สำคัญ (.pe, .afib, .anaphylaxis, .alcoholwd, .ngfeed, .chemo, .cagcare, .diarrhea)\r\n- ขยายระบบแผนการพยาบาลมาตรฐานสากล NANDA-I / NIC / NOC Care Plan Builder จาก 22 เป็น 34 ข้อวินิจฉัย พร้อมตัวกรองหมวดหมู่แบบไดนามิกและรองรับครบทั้ง Desktop WinForms และ Web Portal 100%\r\n- ยกระดับความปลอดภัยและเสถียรภาพระบบ (Security & Reliability Hardening): FlushSave ก่อนสลับ Workspace, ป้องกัน Path Traversal, Clamp ค่าคำนวณ Drip, ตรวจสอบสิทธิ์ Auth Gate และส่งต่อคีย์ลัดแบบ Async บน Desktop, ป้องกัน XSS/แก้ไข OTP & non-HTTPS SHA-256 Fallback บน Web, แก้ไข JSON Round-Trip และ GDI+ Resource Leak"
+  "changelog": "- เพิ่มระบบสร้างใบนัดผู้ป่วยชั่วคราว (TUH Temporary Appointment Slip) พร้อมบาร์โค้ด HN อัตโนมัติ ค้นหาหน่วยตรวจ/คลินิกย่อย ค้นหาชื่อแพทย์ด้วยเลข ว. และพิมพ์ขนาด A4/A5 ครบทั้งในโปรแกรม Desktop (ปุ่มแถบบน, ปุ่มคีย์ด่วน, เมนู Tray และคลังเอกสาร templates/ใบนัดชั่วคราว.html) และ Web & Mobile Cloud Portal (appointment.html)"
 }

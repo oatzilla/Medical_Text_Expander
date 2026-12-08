@@ -4738,6 +4738,19 @@ function initDocumentsSystem() {
     if (savedName) docsUploaderName.value = savedName;
   }
 
+  // Open Appointment Slip Form
+  const openAppointmentBtn = document.getElementById('openAppointmentBtn');
+  if (openAppointmentBtn) {
+    openAppointmentBtn.addEventListener('click', (e) => {
+      if (!getCurrentUser()) {
+        e.preventDefault();
+        openLoginModal(true, 'กรุณาเข้าสู่ระบบก่อนใช้งานฟอร์มทำใบนัดชั่วคราว');
+        return;
+      }
+      resetIdleTimer();
+    });
+  }
+
   // Open Modal
   if (openDocsModalBtn) {
     openDocsModalBtn.addEventListener('click', () => {
@@ -5316,6 +5329,9 @@ function renderDocumentsList() {
     } else if (ext === 'pdf') {
       iconClass = 'pdf';
       iconFa = 'fa-file-pdf';
+    } else if (ext === 'html' || ext === 'htm') {
+      iconClass = 'generic';
+      iconFa = 'fa-file-code';
     }
 
     const sizeStr = doc.size ? `${(doc.size / 1024).toFixed(1)} KB` : '-- KB';
@@ -5448,6 +5464,7 @@ function downloadDocument(doc) {
       else if (ext === 'docx') mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
       else if (ext === 'doc') mime = 'application/msword';
       else if (ext === 'pdf') mime = 'application/pdf';
+      else if (ext === 'html' || ext === 'htm') mime = 'text/html;charset=utf-8';
 
       const blob = new Blob([byteArray], { type: mime });
       const url = URL.createObjectURL(blob);

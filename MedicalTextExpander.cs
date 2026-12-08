@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.2.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.2.1")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.2.0";
+        public const string DefaultVersion = "2.2.1";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -2141,6 +2141,7 @@ namespace MedicalTextExpander {
             trayMenu.Items.Add("📌 ตัวเตือนหัตถการค้างจอ (Ward Sticky Pad) (กด Alt+T)", null, (s, e) => ShowStickyReminders());
             trayMenu.Items.Add("🩺 แผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC (กด Alt+N)", null, (s, e) => ShowNicNoc());
             trayMenu.Items.Add("🧮 คำนวณค่าวิกฤต & ABG/ยา (Clinical Calculators) (กด Alt+C)", null, (s, e) => ShowCalculator());
+            trayMenu.Items.Add("📅 เปิดฟอร์มทำใบนัดชั่วคราว (รพ.ธรรมศาสตร์ฯ)", null, (s, e) => OpenAppointmentSlip());
             trayMenu.Items.Add("📜 ดูประวัติข้อมูลเตียงย้อนหลัง (Bed History & Recovery)", null, (s, e) => ShowBedHistory(1));
             trayMenu.Items.Add("📋 เลือกเทมเพลตพยาบาล/แพทย์ (กด F8 หรือ Ctrl+Shift+M)", null, (s, e) => ShowPalette());
             trayMenu.Items.Add("-");
@@ -2797,6 +2798,30 @@ namespace MedicalTextExpander {
             }
             if (bedToUse <= 0) bedToUse = 1;
             calculatorForm.ShowAndFocus(bedToUse);
+        }
+
+        public void OpenAppointmentSlip() {
+            try {
+                string[] candidates = new string[] {
+                    Path.Combine(AppBaseDir, "templates", "ใบนัดชั่วคราว.html"),
+                    Path.Combine(AppBaseDir, "web", "appointment.html"),
+                    Path.Combine(AppBaseDir, "docs", "appointment.html"),
+                    Path.Combine(AppBaseDir, "appointment.html")
+                };
+                string target = null;
+                foreach (string p in candidates) {
+                    if (!string.IsNullOrEmpty(p) && File.Exists(p)) {
+                        target = p;
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(target)) {
+                    target = "https://oatzilla.github.io/Medical_Text_Expander/appointment.html";
+                }
+                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            } catch (Exception ex) {
+                MessageBox.Show("ไม่สามารถเปิดฟอร์มใบนัดชั่วคราวได้: " + ex.Message, "ข้อผิดพลาด", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         public void InsertToBedNote(int bedNum, string snippet) {
@@ -3961,7 +3986,7 @@ namespace MedicalTextExpander {
                     FileInfo fi = new FileInfo(f);
                     string ext = fi.Extension.ToLower();
                     if (ext == ".json") continue;
-                    if (ext == ".xlsx" || ext == ".xls" || ext == ".docx" || ext == ".doc" || ext == ".pdf" || ext == ".txt" || ext == ".csv") {
+                    if (ext == ".xlsx" || ext == ".xls" || ext == ".docx" || ext == ".doc" || ext == ".pdf" || ext == ".txt" || ext == ".csv" || ext == ".html" || ext == ".htm") {
                         var existing = allDocuments.Find(d => d.FileName.Equals(fi.Name, StringComparison.OrdinalIgnoreCase));
                         if (existing != null) {
                             existing.LocalPath = f;
@@ -4137,7 +4162,7 @@ namespace MedicalTextExpander {
         }
 
         private static readonly HashSet<string> AllowedDocExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            ".xlsx", ".xls", ".docx", ".doc", ".pdf", ".txt", ".csv", ".png", ".jpg", ".jpeg"
+            ".xlsx", ".xls", ".docx", ".doc", ".pdf", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".html", ".htm"
         };
 
         private static string GetSafeDocPath(string templatesDir, string rawFileName) {
@@ -4185,7 +4210,7 @@ namespace MedicalTextExpander {
             }
 
             using (OpenFileDialog ofd = new OpenFileDialog()) {
-                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg)|*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg|All Files (*.*)|*.*";
+                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.html;*.htm;*.png;*.jpg;*.jpeg)|*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.html;*.htm;*.png;*.jpg;*.jpeg|All Files (*.*)|*.*";
                 ofd.Title = "เลือกไฟล์ใหม่ที่จะนำมาแทนที่เอกสาร: " + selectedDoc.Title;
                 if (ofd.ShowDialog(this) == DialogResult.OK) {
                     try {
@@ -4193,7 +4218,7 @@ namespace MedicalTextExpander {
                         string templatesDir = GetTemplatesDirectory();
                         string dest = GetSafeDocPath(templatesDir, fi.Name);
                         if (string.IsNullOrEmpty(dest)) {
-                            MessageBox.Show("ชนิดไฟล์ไม่ได้รับอนุญาต (รองรับ .xlsx, .xls, .docx, .doc, .pdf, .txt, .csv, .png, .jpg, .jpeg เท่านั้น)", "ไฟล์ไม่รองรับ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            MessageBox.Show("ชนิดไฟล์ไม่ได้รับอนุญาต (รองรับ .xlsx, .xls, .docx, .doc, .pdf, .txt, .csv, .html, .htm, .png, .jpg, .jpeg เท่านั้น)", "ไฟล์ไม่รองรับ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             return;
                         }
 
@@ -4295,7 +4320,7 @@ namespace MedicalTextExpander {
 
         private void ChooseNewFiles() {
             using (OpenFileDialog ofd = new OpenFileDialog()) {
-                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg)|*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.png;*.jpg;*.jpeg|All Files (*.*)|*.*";
+                ofd.Filter = "Ward Documents (*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.html;*.htm;*.png;*.jpg;*.jpeg)|*.xlsx;*.xls;*.docx;*.doc;*.pdf;*.txt;*.csv;*.html;*.htm;*.png;*.jpg;*.jpeg|All Files (*.*)|*.*";
                 ofd.Title = "เลือกไฟล์เอกสารหรือแบบฟอร์มประจำวอร์ด (เลือกได้หลายไฟล์พร้อมกัน)";
                 ofd.Multiselect = true;
                 if (ofd.ShowDialog(this) == DialogResult.OK) {
@@ -4519,6 +4544,7 @@ namespace MedicalTextExpander {
             if (ext == ".xlsx" || ext == ".xls") filter = "Excel Files (*.xlsx;*.xls)|*.xlsx;*.xls|All Files (*.*)|*.*";
             else if (ext == ".docx" || ext == ".doc") filter = "Word Documents (*.docx;*.doc)|*.docx;*.doc|All Files (*.*)|*.*";
             else if (ext == ".pdf") filter = "PDF Documents (*.pdf)|*.pdf|All Files (*.*)|*.*";
+            else if (ext == ".html" || ext == ".htm") filter = "HTML Forms (*.html;*.htm)|*.html;*.htm|All Files (*.*)|*.*";
 
             using (SaveFileDialog sfd = new SaveFileDialog()) {
                 sfd.Filter = filter;
@@ -7533,6 +7559,7 @@ namespace MedicalTextExpander {
         private Button btnNicNoc;
         private Button btnMobilePortal;
         private Button btnIoTemplate;
+        private Button btnAppointment;
         private Button btnGoToPalette;
         private Button btnZoomOut;
         private Button btnZoomIn;
@@ -7688,6 +7715,18 @@ namespace MedicalTextExpander {
                 }
             };
             pnlTop.Controls.Add(btnIoTemplate);
+
+            btnAppointment = new Button();
+            btnAppointment.Text = "📅 ใบนัดชั่วคราว";
+            btnAppointment.Size = new Size(128, 34);
+            btnAppointment.BackColor = Color.FromArgb(37, 99, 235);
+            btnAppointment.ForeColor = Color.White;
+            btnAppointment.FlatStyle = FlatStyle.Flat;
+            btnAppointment.FlatAppearance.BorderSize = 0;
+            btnAppointment.Font = FontMenu95Bold;
+            btnAppointment.Cursor = Cursors.Hand;
+            btnAppointment.Click += (s, e) => context.OpenAppointmentSlip();
+            pnlTop.Controls.Add(btnAppointment);
 
             btnCalc = new Button();
             btnCalc.Text = "🧮 คำนวณ SOS/ยา (Alt+C)";
@@ -8079,6 +8118,20 @@ namespace MedicalTextExpander {
             btnQuickCalc.Cursor = Cursors.Hand;
             btnQuickCalc.Click += (s, e) => context.ShowCalculator(currentBed);
             pnlQuickButtons.Controls.Add(btnQuickCalc);
+
+            Button btnQuickAppt = new Button();
+            btnQuickAppt.Text = "📅 ใบนัดชั่วคราว";
+            btnQuickAppt.Font = FontBedBold85;
+            btnQuickAppt.BackColor = Color.FromArgb(219, 234, 254);
+            btnQuickAppt.ForeColor = Color.FromArgb(29, 78, 216);
+            btnQuickAppt.FlatStyle = FlatStyle.Flat;
+            btnQuickAppt.FlatAppearance.BorderColor = Color.FromArgb(96, 165, 250);
+            btnQuickAppt.Height = 25;
+            btnQuickAppt.AutoSize = true;
+            btnQuickAppt.Margin = new Padding(2, 1, 2, 1);
+            btnQuickAppt.Cursor = Cursors.Hand;
+            btnQuickAppt.Click += (s, e) => context.OpenAppointmentSlip();
+            pnlQuickButtons.Controls.Add(btnQuickAppt);
 
             Button btnStickyPad = new Button();
             btnStickyPad.Text = "📌 ตัวเตือนค้างจอ (Alt+T)";
@@ -8583,6 +8636,29 @@ namespace MedicalTextExpander {
                     rx = tx - 6;
                 } else {
                     btnIoTemplate.Visible = false;
+                }
+            }
+            if (btnAppointment != null) {
+                if (w >= 1320) {
+                    btnAppointment.Text = "📅 ใบนัดชั่วคราว";
+                    btnAppointment.Size = new Size(128, 34);
+                } else if (w >= 1120) {
+                    btnAppointment.Text = "📅 ใบนัด";
+                    btnAppointment.Size = new Size(82, 34);
+                } else {
+                    btnAppointment.Text = "📅 นัด";
+                    btnAppointment.Size = new Size(64, 34);
+                }
+                if (bedToolTip != null) {
+                    bedToolTip.SetToolTip(btnAppointment, "เปิดฟอร์มทำใบนัดผู้ป่วยชั่วคราว รพ.ธรรมศาสตร์ฯ (พร้อมบาร์โค้ด HN และพิมพ์ A4/A5)");
+                }
+                int tx = rx - btnAppointment.Width;
+                if (tx >= leftLimit) {
+                    btnAppointment.Visible = true;
+                    btnAppointment.Location = new Point(tx, 11);
+                    rx = tx - 6;
+                } else {
+                    btnAppointment.Visible = false;
                 }
             }
             if (btnMobilePortal != null) {
