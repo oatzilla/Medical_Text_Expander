@@ -1,8 +1,8 @@
 {
-  "version": "2.2.2",
+  "version": "2.2.3",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2026-12-08",
   "release_date": "2026-12-08",
-  "changelog": "- ปรับหน้าฟอร์มใบนัดผู้ป่วยชั่วคราว (appointment.html / ใบนัดชั่วคราว.html): ย้ายแถบเครื่องมือทั้งหมดไปไว้ด้านซ้าย (Sticky Left Sidebar พร้อมปุ่มซ่อน/แสดง) และเพิ่มระบบย่อ-ขยายพอดีหน้าจออัตโนมัติ (Auto Fit) เพื่อให้เห็นใบนัด A4 เต็มแผ่นตั้งแต่หัวถึงท้ายโดยไม่ต้องเลื่อนจอ ขณะที่การสั่งพิมพ์ A4/A5 ยังคงขนาดมาตรฐาน 100%"
+  "changelog": "- ลบส่วนนำเข้าเป็นชุดและคำสั่ง SQL / ข้อมูลภายในฐานข้อมูล (Oracle e-PHIS / SELECT ... FROM dct) ออกจากหน้าต่างทะเบียนรายชื่อแพทย์ในฟอร์มใบนัดชั่วคราว (web/appointment.html, docs/appointment.html, templates/ใบนัดชั่วคราว.html) เพื่อความปลอดภัยและความสะอาดของหน้าจอผู้ใช้งาน"
 }
