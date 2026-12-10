@@ -1,8 +1,8 @@
 {
-  "version": "2.2.6",
+  "version": "2.2.7",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2026-12-10",
   "release_date": "2026-12-10",
-  "changelog": "- นำปุ่มและหน้าต่างแสดงทะเบียนรายชื่อทั้งหมด (👨‍⚕️ รายชื่อ และ 👥 รายชื่อ) ออกจากฟอร์มใบนัดชั่วคราว (web/appointment.html, docs/appointment.html, templates/ใบนัดชั่วคราว.html) โดยยังคงระบบค้นหาแพทย์ด้วยเลข ว. และค้นหาผู้พิมพ์ใบนัดด้วยรหัสแล้วกด Enter รวมถึงปุ่ม + จำแพทย์ใหม่ / + จำผู้พิมพ์ใหม่ ไว้ครบถ้วน"
+  "changelog": "- ปรับปรุงฟอร์มใบนัดชั่วคราว (web/appointment.html, docs/appointment.html, templates/ใบนัดชั่วคราว.html): เพิ่มช่องพิมพ์รหัสหรือชื่อคลินิกย่อยแล้วกด Enter ได้ทันที (รองรับการค้นหาข้ามหน่วยตรวจอัตโนมัติ), ตั้งค่าเริ่มต้นห้องตรวจและคลินิกย่อยให้ปล่อยว่างไว้, และตั้งค่าขนาดพรีวิวเริ่มต้นเป็น 100% (ขนาดจริง A4)"
 }

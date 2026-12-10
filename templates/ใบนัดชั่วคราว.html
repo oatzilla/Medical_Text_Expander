@@ -1317,6 +1317,7 @@
         </div>
         <div class="clinic-select-group" style="margin-top: 2px;">
           <span style="color: #cbd5e1; font-weight: 600; font-size: 12px;">คลินิกย่อย:</span>
+          <input type="text" id="subclinicSearchInput" placeholder="พิมพ์รหัสคลินิกย่อย (เช่น 805) หรือชื่อ แล้วกด Enter" oninput="filterSubclinicOptions()" onkeydown="if(event.key==='Enter'){event.preventDefault();selectSubclinicBySearchEnter();}" />
           <select id="subclinicSelect" onchange="onSubclinicSelectChange()"></select>
         </div>
         <div class="clinic-select-group" style="margin-top: 2px;">
@@ -1373,8 +1374,8 @@
         <div class="clinic-select-group">
           <span style="font-size: 12px; color: #94a3b8;">ขนาดพรีวิวบนหน้าจอ (ไม่กระทบการพิมพ์):</span>
           <select id="screenZoomSelect" onchange="applyScreenZoom()">
-            <option value="fit" selected>พอดีหน้าจอเต็มแผ่น (Auto Fit)</option>
-            <option value="1">100% (ขนาดจริง A4)</option>
+            <option value="1" selected>100% (ขนาดจริง A4 — ค่าเริ่มต้น)</option>
+            <option value="fit">พอดีหน้าจอเต็มแผ่น (Auto Fit)</option>
             <option value="0.9">90%</option>
             <option value="0.82">82%</option>
             <option value="0.75">75%</option>
@@ -1578,17 +1579,17 @@
 
     // ===== Default Clinic Values =====
     const DEFAULTS = {
-      unitCode: '5600',
-      subclinicCode: '5601',
-      examRoom: 'งานการพยาบาลผู้ป่วยผ่าตัดเปลี่ยนข้อ',
-      clinicSub: 'คลินิกข้อเข่าและสะโพก',
-      buildingInfo: 'อาคารดุลโสภาคย์ ชั้น2 โทร.02-9269260,9360',
+      unitCode: '',
+      subclinicCode: '',
+      examRoom: '',
+      clinicSub: '',
+      buildingInfo: '',
       instructionsText:
         '1. นำบัตรนัด/บัตรประชาชน สแกนตู้สมาร์ทคิว หน้าแผนก ชั่งน้ำหนัก วัดความดันโลหิต ก่อนยื่นจุดบริการที่ 1\n' +
         '2. มาติดต่อก่อนเวลานัด 1 ชั่วโมง\n' +
         '3. มาไม่ตรงนัด กรุณาติดต่อหน่วยคัดกรองผู้ป่วยใหม่ทุกครั้ง ก่อนมารับบริการ\n' +
         '4. ต้องการเลื่อนนัด\n' +
-        '- โทรเลื่อนนัดที่แผนก โทร.02-9269260, 9360 หรือ 02-9778515 เวลา 14.00-16.00 น. (ยกเว้นวันหยุดราชการ)',
+        '- โทรเลื่อนนัดที่แผนก โทร.02-9269991 (นัดหมาย OPD) หรือ 02-9269999 เวลา 14.00-16.00 น. (ยกเว้นวันหยุดราชการ)',
       adviceText:
         '1. มาตรวจให้ตรงตามวันและเวลาที่นัด และเตรียมหลักฐานสิทธิการรักษามาด้วยทุกครั้ง\n' +
         '2. ถ้ามีอาการผิดปกติให้พบแพทย์ก่อนนัดได้',
@@ -1607,11 +1608,11 @@
       patientName: 'นายตัวอย่าง ผู้ป่วย',
       patientAge: '35-11-11',
       doctorName: 'นพ.ตัวอย่าง แพทย์',
-      examRoom: DEFAULTS.examRoom,
-      clinicSub: DEFAULTS.clinicSub,
+      examRoom: 'คลินิกศัลยกรรมกระดูกและข้อ',
+      clinicSub: 'คลินิกศัลยกรรมกระดูกและข้อ',
       apptDate: 'จันทร์ 23 พฤศจิกายน 2569',
       apptTime: '11:00-12:00 น.',
-      buildingInfo: DEFAULTS.buildingInfo,
+      buildingInfo: 'อาคาร ดุลโสภาคย์ ชั้น 2',
       purposeText: 'นัดตรวจเลือด ให้งดน้ำงดอาหารหลังเที่ยงคืน **หากมียาความดัน กรุณาทานยาความดัน+น้ำเปล่าครึ่งแก้ว** (ตรวจเลือดก่อนเวลานัด 2 ชม.) , นัดมาเพื่อเอกซเรย์และพบแพทย์ตามนัด + EKG',
       radiologyText: 'Chest - PA or AP Upright digital :41003',
       labText: 'CBC, BUN, Cr, Electrolytes',
@@ -2183,7 +2184,7 @@
       const sheet = document.getElementById('appointmentSheet');
       if (!sheet) return;
       const sel = document.getElementById('screenZoomSelect');
-      const mode = sel ? sel.value : 'fit';
+      const mode = sel ? sel.value : '1';
       const isA5 = document.body.classList.contains('size-a5');
       const baseScale = isA5 ? 0.707 : 1;
 
@@ -2266,16 +2267,39 @@
       }
     }
 
-    function populateSubclinicSelect(unitCode, selectedSubCode) {
+    function populateSubclinicSelect(unitCode, selectedSubCode, filterText) {
       const sel = document.getElementById('subclinicSelect');
       const dl = document.getElementById('subclinicDatalist');
       const unit = CLINIC_CATALOG.find(u => String(u.c) === String(unitCode));
+      const q = (filterText || '').trim().toLowerCase();
 
       sel.innerHTML = '';
       if (dl) dl.innerHTML = '';
 
       if (!unit) {
-        sel.innerHTML = '<option value="">-- เลือกหน่วยตรวจก่อน --</option>';
+        if (q) {
+          const globalMatches = [];
+          CLINIC_CATALOG.forEach(u => {
+            (u.s || []).forEach(s => {
+              if (String(s.c).includes(q) || s.n.toLowerCase().includes(q)) {
+                globalMatches.push({ unit: u, sub: s });
+              }
+            });
+          });
+          if (globalMatches.length > 0) {
+            sel.disabled = false;
+            sel.innerHTML = '<option value="">-- เลือกคลินิกย่อยที่พบ --</option>';
+            globalMatches.slice(0, 80).forEach(m => {
+              const opt = document.createElement('option');
+              opt.value = String(m.sub.c);
+              opt.dataset.unitCode = String(m.unit.c);
+              opt.textContent = `${m.sub.c} - ${m.sub.n} (${m.unit.c})`;
+              sel.appendChild(opt);
+            });
+            return;
+          }
+        }
+        sel.innerHTML = '<option value="">-- เลือกหน่วยตรวจก่อน หรือพิมพ์รหัสคลินิกย่อย --</option>';
         sel.disabled = true;
         return;
       }
@@ -2286,14 +2310,17 @@
         return;
       }
 
+      const filteredSubs = unit.s.filter(s => !q || String(s.c).includes(q) || s.n.toLowerCase().includes(q));
       sel.disabled = false;
       sel.innerHTML = '<option value="">-- ไม่ระบุ / พิมพ์เอง --</option>';
-      unit.s.forEach(s => {
+      filteredSubs.forEach(s => {
         const opt = document.createElement('option');
         opt.value = String(s.c);
         opt.textContent = `${s.c} - ${s.n}`;
         sel.appendChild(opt);
+      });
 
+      unit.s.forEach(s => {
         if (dl) {
           const dOpt = document.createElement('option');
           dOpt.value = s.n;
@@ -2301,9 +2328,73 @@
         }
       });
 
-      if (selectedSubCode && unit.s.some(s => String(s.c) === String(selectedSubCode))) {
+      if (selectedSubCode && filteredSubs.some(s => String(s.c) === String(selectedSubCode))) {
         sel.value = String(selectedSubCode);
       }
+    }
+
+    function filterSubclinicOptions() {
+      const q = document.getElementById('subclinicSearchInput')?.value || '';
+      const unitCode = document.getElementById('unitSelect')?.value || '';
+      const curSub = document.getElementById('subclinicSelect')?.value || '';
+      populateSubclinicSelect(unitCode, curSub, q);
+    }
+
+    function selectSubclinicBySearchEnter() {
+      const qRaw = (document.getElementById('subclinicSearchInput')?.value || '').trim();
+      if (!qRaw) return;
+      const q = qRaw.toLowerCase();
+      const curUnitCode = document.getElementById('unitSelect')?.value || '';
+      const curUnit = CLINIC_CATALOG.find(u => String(u.c) === String(curUnitCode));
+
+      let targetUnit = null;
+      let targetSub = null;
+
+      // 1) Try within currently selected unit first
+      if (curUnit && curUnit.s) {
+        targetSub = curUnit.s.find(s => String(s.c) === qRaw)
+          || curUnit.s.find(s => s.n.toLowerCase() === q)
+          || curUnit.s.find(s => String(s.c).includes(q) || s.n.toLowerCase().includes(q));
+        if (targetSub) targetUnit = curUnit;
+      }
+
+      // 2) Fallback: search across all units by exact sub-clinic code first, then partial match
+      if (!targetSub) {
+        for (const u of CLINIC_CATALOG) {
+          const exact = (u.s || []).find(s => String(s.c) === qRaw);
+          if (exact) {
+            targetUnit = u;
+            targetSub = exact;
+            break;
+          }
+        }
+      }
+      if (!targetSub) {
+        for (const u of CLINIC_CATALOG) {
+          const partial = (u.s || []).find(s => String(s.c).includes(q) || s.n.toLowerCase().includes(q));
+          if (partial) {
+            targetUnit = u;
+            targetSub = partial;
+            break;
+          }
+        }
+      }
+
+      if (!targetUnit || !targetSub) {
+        showToast(`ไม่พบคลินิกย่อย "${qRaw}"`);
+        return;
+      }
+
+      if (String(curUnitCode) !== String(targetUnit.c)) {
+        document.getElementById('unitSearchInput').value = '';
+        populateUnitSelect('', String(targetUnit.c));
+        document.getElementById('unitSelect').value = String(targetUnit.c);
+        onUnitSelectChange();
+      }
+      populateSubclinicSelect(String(targetUnit.c), String(targetSub.c), '');
+      document.getElementById('subclinicSelect').value = String(targetSub.c);
+      onSubclinicSelectChange();
+      showToast(`เลือกคลินิกย่อย: ${targetSub.c} - ${targetSub.n}`);
     }
 
     function getSavedUnitPhones() {
@@ -2421,9 +2512,16 @@
     function onUnitSelectChange() {
       const unitCode = document.getElementById('unitSelect').value;
       const unit = CLINIC_CATALOG.find(u => String(u.c) === String(unitCode));
+      const subSearchEl = document.getElementById('subclinicSearchInput');
+      if (subSearchEl) subSearchEl.value = '';
 
       if (!unit) {
-        populateSubclinicSelect('', '');
+        populateSubclinicSelect('', '', '');
+        document.getElementById('examRoom').value = '';
+        document.getElementById('clinicSub').value = '';
+        document.getElementById('buildingInfo').value = '';
+        const phoneInput = document.getElementById('unitPhoneInput');
+        if (phoneInput) phoneInput.value = '';
         return;
       }
 
@@ -2432,7 +2530,7 @@
       examEl.classList.remove('field-invalid');
 
       const autoSub = unit.s && unit.s.length === 1 ? String(unit.s[0].c) : '';
-      populateSubclinicSelect(unitCode, autoSub);
+      populateSubclinicSelect(unitCode, autoSub, '');
 
       if (autoSub) {
         document.getElementById('clinicSub').value = unit.s[0].n;
@@ -2450,8 +2548,25 @@
     }
 
     function onSubclinicSelectChange() {
-      const unitCode = document.getElementById('unitSelect').value;
-      const subCode = document.getElementById('subclinicSelect').value;
+      const subSel = document.getElementById('subclinicSelect');
+      const selectedOpt = subSel.options[subSel.selectedIndex];
+      let unitCode = document.getElementById('unitSelect').value;
+      const subCode = subSel.value;
+
+      if (!unitCode && selectedOpt && selectedOpt.dataset && selectedOpt.dataset.unitCode) {
+        unitCode = selectedOpt.dataset.unitCode;
+        document.getElementById('unitSearchInput').value = '';
+        populateUnitSelect('', unitCode);
+        document.getElementById('unitSelect').value = unitCode;
+        const matchedUnit = CLINIC_CATALOG.find(u => String(u.c) === String(unitCode));
+        if (matchedUnit) {
+          const examEl = document.getElementById('examRoom');
+          examEl.value = matchedUnit.n;
+          examEl.classList.remove('field-invalid');
+        }
+        populateSubclinicSelect(unitCode, subCode, '');
+      }
+
       const unit = CLINIC_CATALOG.find(u => String(u.c) === String(unitCode));
       if (!unit) return;
 
@@ -2576,8 +2691,10 @@
 
     function fillSampleData() {
       document.getElementById('unitSearchInput').value = '';
-      populateUnitSelect('', '5600');
-      populateSubclinicSelect('5600', '5601');
+      const subSearchEl = document.getElementById('subclinicSearchInput');
+      if (subSearchEl) subSearchEl.value = '';
+      populateUnitSelect('', '800');
+      populateSubclinicSelect('800', '801', '');
       Object.entries(SAMPLE_DATA).forEach(([id, val]) => {
         const el = document.getElementById(id);
         if (el) {
@@ -2585,6 +2702,10 @@
           el.classList.remove('field-invalid');
         }
       });
+      const phone = getUnitPhone('800', '801');
+      const phoneInput = document.getElementById('unitPhoneInput');
+      if (phoneInput) phoneInput.value = phone;
+      updateInstructionsPhone(phone);
       document.getElementById('doctorLcnoInput').value = '';
       lookupDoctorByLcno();
       renderCode39(SAMPLE_DATA.hn);
@@ -2632,16 +2753,19 @@
         // Fallback to DEFAULTS
       }
       document.getElementById('unitSearchInput').value = '';
+      const subSearchEl = document.getElementById('subclinicSearchInput');
+      if (subSearchEl) subSearchEl.value = '';
       const activeUnitCode = data.unitCode ?? DEFAULTS.unitCode;
+      const activeSubCode = data.subclinicCode ?? DEFAULTS.subclinicCode;
       populateUnitSelect('', activeUnitCode);
-      populateSubclinicSelect(activeUnitCode, data.subclinicCode ?? DEFAULTS.subclinicCode);
+      populateSubclinicSelect(activeUnitCode, activeSubCode, '');
 
       ['examRoom', 'clinicSub', 'buildingInfo', 'instructionsText', 'adviceText', 'bookingClinic', 'printedBy'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = data[id] ?? '';
       });
       const phoneInput = document.getElementById('unitPhoneInput');
-      if (phoneInput) phoneInput.value = getUnitPhone(activeUnitCode);
+      if (phoneInput) phoneInput.value = activeUnitCode ? getUnitPhone(activeUnitCode, activeSubCode) : '';
       document.getElementById('watermarkToggle').checked = data.watermarkEnabled !== false;
       document.getElementById('watermarkMainInput').value = data.watermarkMain ?? DEFAULTS.watermarkMain;
       document.getElementById('watermarkSubInput').value = data.watermarkSub ?? DEFAULTS.watermarkSub;
