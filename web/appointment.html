@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Template ใบนัดผู้ป่วย โรงพยาบาลธรรมศาสตร์เฉลิมพระเกียรติ</title>
+  <title>ใบนัดผู้ป่วยชั่วคราว โรงพยาบาลธรรมศาสตร์เฉลิมพระเกียรติ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
@@ -709,21 +709,24 @@
     .watermark-content {
       transform: rotate(-30deg);
       text-align: center;
-      color: rgba(0, 0, 0, 0.11);
+      color: rgba(0, 0, 0, 0.16);
+      border: 4px double currentColor;
+      border-radius: 14px;
+      padding: 14px 36px;
       line-height: 1.15;
       white-space: nowrap;
     }
 
     .watermark-layer.wm-light .watermark-content {
-      color: rgba(0, 0, 0, 0.07);
+      color: rgba(0, 0, 0, 0.10);
     }
 
     .watermark-layer.wm-medium .watermark-content {
-      color: rgba(0, 0, 0, 0.12);
+      color: rgba(0, 0, 0, 0.16);
     }
 
     .watermark-layer.wm-dark .watermark-content {
-      color: rgba(0, 0, 0, 0.18);
+      color: rgba(0, 0, 0, 0.24);
     }
 
     .watermark-main {
@@ -797,21 +800,31 @@
       margin: 0;
     }
 
-    .oappno-box {
+    .temp-slip-badge {
       display: inline-flex;
-      align-items: baseline;
-      gap: 4px;
-      font-size: 12.5px;
-      font-weight: 700;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 2.2px solid #000;
+      outline: 1px solid #000;
+      outline-offset: 2px;
+      border-radius: 4px;
+      padding: 3px 12px;
+      text-align: center;
+      line-height: 1.2;
       white-space: nowrap;
-      padding-top: 2px;
+      flex-shrink: 0;
     }
 
-    .oappno-box input {
-      font-size: 12.5px;
+    .temp-slip-badge-main {
+      font-size: 15px;
       font-weight: 700;
-      width: 96px;
-      text-align: left;
+      letter-spacing: 0.5px;
+    }
+
+    .temp-slip-badge-sub {
+      font-size: 10.5px;
+      font-weight: 600;
     }
 
     /* Barcode + HN + Order Date Row */
@@ -1427,10 +1440,10 @@
 
       <!-- Top Header -->
       <div class="slip-top">
-        <h1 class="hospital-title">ใบนัดผู้ป่วย โรงพยาบาลธรรมศาสตร์เฉลิมพระเกียรติ</h1>
-        <div class="oappno-box">
-          <span>Oappno :</span>
-          <input type="text" id="oappno" class="field-input no-line" placeholder="กรอกเลข Oappno" autocomplete="off" />
+        <h1 class="hospital-title">ใบนัดผู้ป่วย (ชั่วคราว) โรงพยาบาลธรรมศาสตร์เฉลิมพระเกียรติ</h1>
+        <div class="temp-slip-badge">
+          <span class="temp-slip-badge-main">ใบนัดชั่วคราว</span>
+          <span class="temp-slip-badge-sub">รอบันทึกนัดจริงในระบบ</span>
         </div>
       </div>
 
@@ -1602,7 +1615,6 @@
     };
 
     const SAMPLE_DATA = {
-      oappno: '690000001',
       hn: '0000000',
       orderDateTime: '16/11/2569 08:30',
       patientName: 'นายตัวอย่าง ผู้ป่วย',
@@ -2670,7 +2682,7 @@
 
     // ===== Actions =====
     function clearPatientFields() {
-      const ids = ['oappno', 'hn', 'patientName', 'patientAge', 'doctorName', 'apptDate', 'apptTime', 'purposeText', 'radiologyText', 'labText'];
+      const ids = ['hn', 'patientName', 'patientAge', 'doctorName', 'apptDate', 'apptTime', 'purposeText', 'radiologyText', 'labText'];
       ids.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
