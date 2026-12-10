@@ -1337,7 +1337,6 @@
           <span id="doctorLookupStatus" class="doc-status-badge"></span>
           <div class="sidebar-row">
             <button type="button" class="chip-btn" style="flex: 1; text-align: center;" onclick="saveCurrentDoctorQuick()" title="บันทึกเลข ว. และชื่อแพทย์ที่กรอกบนใบนัดเพิ่มเติม">+ จำแพทย์ใหม่</button>
-            <button type="button" class="chip-btn" style="flex: 1.25; text-align: center;" onclick="openDoctorModal()">👨‍⚕️ รายชื่อ (<span id="doctorCountSpan">0</span>)</button>
           </div>
         </div>
       </div>
@@ -1354,7 +1353,6 @@
           <span id="staffLookupStatus" class="doc-status-badge"></span>
           <div class="sidebar-row">
             <button type="button" class="chip-btn" style="flex: 1; text-align: center;" onclick="saveCurrentStaffQuick()" title="บันทึกรหัสและชื่อผู้พิมพ์ใบนัดเพิ่มเติม">+ จำผู้พิมพ์ใหม่</button>
-            <button type="button" class="chip-btn" style="flex: 1.25; text-align: center;" onclick="openStaffModal()">👥 รายชื่อ (<span id="staffCountSpan">0</span>)</button>
           </div>
         </div>
       </div>
@@ -1556,85 +1554,6 @@
     </section>
   </main>
 
-  <!-- ===== Doctor Directory Modal (Screen-only) ===== -->
-  <div class="modal-backdrop no-print" id="doctorModal" onclick="if(event.target===this)closeDoctorModal()">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="doctorModalTitle">
-      <div class="modal-header">
-        <h3 id="doctorModalTitle">👨‍⚕️ ทะเบียนรายชื่อแพทย์ (ค้นหาด้วยเลข ว.)</h3>
-        <button type="button" class="btn" onclick="closeDoctorModal()">✕ ปิด</button>
-      </div>
-      <div class="modal-body">
-        <!-- Add Single Doctor -->
-        <div class="modal-section">
-          <h4>เพิ่ม / แก้ไขรายชื่อแพทย์ทีละคน</h4>
-          <div class="modal-row">
-            <input type="text" id="modalDocLcno" class="modal-input" placeholder="กรอกเลข ว." style="width: 150px;" />
-            <input type="text" id="modalDocName" class="modal-input" placeholder="คำนำหน้า ชื่อ-นามสกุลแพทย์" style="flex: 1; min-width: 240px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addDoctorFromModal();}" />
-            <button type="button" class="modal-btn modal-btn-primary" onclick="addDoctorFromModal()">+ เพิ่ม / อัปเดต</button>
-          </div>
-        </div>
-
-        <!-- Saved List -->
-        <div>
-          <div class="modal-row" style="justify-content: space-between; margin-bottom: 6px;">
-            <input type="text" id="modalDocSearch" class="modal-input" placeholder="ค้นหาในรายชื่อที่บันทึกไว้..." style="width: 240px;" oninput="renderDoctorTable()" />
-            <span style="font-size: 12.5px; color: #475569;">บันทึกไว้ทั้งหมด <strong id="modalDocTotal">0</strong> คน (เก็บในเบราว์เซอร์เครื่องนี้)</span>
-          </div>
-          <div class="doctor-table-wrap">
-            <table class="doctor-table">
-              <thead>
-                <tr>
-                  <th style="width: 110px;">เลข ว.</th>
-                  <th>ชื่อ-นามสกุลแพทย์</th>
-                  <th style="width: 125px; text-align: right;">จัดการ</th>
-                </tr>
-              </thead>
-              <tbody id="doctorTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===== Staff Directory Modal (Screen-only) ===== -->
-  <div class="modal-backdrop no-print" id="staffModal" onclick="if(event.target===this)closeStaffModal()">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="staffModalTitle">
-      <div class="modal-header">
-        <h3 id="staffModalTitle">👥 ทะเบียนรายชื่อผู้พิมพ์ใบนัด (ค้นหาด้วยรหัสเจ้าหน้าที่)</h3>
-        <button type="button" class="btn" onclick="closeStaffModal()">✕ ปิด</button>
-      </div>
-      <div class="modal-body">
-        <div class="modal-section">
-          <h4>เพิ่ม / แก้ไขรายชื่อผู้พิมพ์ทีละคน</h4>
-          <div class="modal-row">
-            <input type="text" id="modalStaffId" class="modal-input" placeholder="รหัสเจ้าหน้าที่" style="width: 150px;" />
-            <input type="text" id="modalStaffName" class="modal-input" placeholder="คำนำหน้า ชื่อ-นามสกุล" style="flex: 1; min-width: 240px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addStaffFromModal();}" />
-            <button type="button" class="modal-btn modal-btn-primary" onclick="addStaffFromModal()">+ เพิ่ม / อัปเดต</button>
-          </div>
-        </div>
-        <div>
-          <div class="modal-row" style="justify-content: space-between; margin-bottom: 6px;">
-            <input type="text" id="modalStaffSearch" class="modal-input" placeholder="ค้นหารหัสหรือชื่อผู้พิมพ์..." style="width: 240px;" oninput="renderStaffTable()" />
-            <span style="font-size: 12.5px; color: #475569;">ทั้งหมด <strong id="modalStaffTotal">0</strong> คน</span>
-          </div>
-          <div class="doctor-table-wrap">
-            <table class="doctor-table">
-              <thead>
-                <tr>
-                  <th style="width: 110px;">รหัส</th>
-                  <th>ชื่อ-นามสกุล</th>
-                  <th style="width: 125px; text-align: right;">จัดการ</th>
-                </tr>
-              </thead>
-              <tbody id="staffTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <div class="toast no-print" id="toast"></div>
 
   <script>
@@ -1721,11 +1640,6 @@
         staffByIdMap.set(k, v.name);
         staffDirectory.push(v);
       });
-      const countEl = document.getElementById('staffCountSpan');
-      if (countEl) countEl.textContent = staffDirectory.length.toLocaleString('th-TH');
-      if (document.getElementById('staffModal')?.classList.contains('open')) {
-        renderStaffTable();
-      }
     }
 
     function loadStaffDirectory() {
@@ -1898,86 +1812,6 @@
       showToast(`บันทึกผู้พิมพ์ ${sid} — ${name} เรียบร้อยแล้ว`);
     }
 
-    function openStaffModal() {
-      const curId = (document.getElementById('staffIdInput')?.value || '').trim();
-      const curName = (document.getElementById('printedBy')?.value || '').trim();
-      if (curId) document.getElementById('modalStaffId').value = curId;
-      if (curName) document.getElementById('modalStaffName').value = curName;
-      document.getElementById('staffModal').classList.add('open');
-      renderStaffTable();
-    }
-
-    function closeStaffModal() {
-      document.getElementById('staffModal')?.classList.remove('open');
-    }
-
-    function addStaffFromModal() {
-      const idEl = document.getElementById('modalStaffId');
-      const nameEl = document.getElementById('modalStaffName');
-      if (!upsertStaff(idEl.value, nameEl.value)) {
-        showToast('กรุณากรอกทั้งรหัสและชื่อ-สกุลผู้พิมพ์');
-        return;
-      }
-      const savedId = idEl.value.trim();
-      const savedName = nameEl.value.trim();
-      persistStaffDirectory();
-      idEl.value = '';
-      nameEl.value = '';
-      idEl.focus();
-      showToast(`บันทึกผู้พิมพ์ ${savedId} — ${savedName} แล้ว`);
-    }
-
-    function selectStaffFromModal(id) {
-      const name = staffByIdMap.get(id);
-      if (!name) return;
-      pickLiveStaff(id, name);
-      closeStaffModal();
-      showToast(`ผู้พิมพ์ใบนัด: ${name}`);
-    }
-
-    function deleteStaff(id) {
-      customStaffList = customStaffList.filter(s => s.id !== id);
-      persistStaffDirectory();
-    }
-
-    function renderStaffTable() {
-      const tbody = document.getElementById('staffTableBody');
-      const totalEl = document.getElementById('modalStaffTotal');
-      const q = (document.getElementById('modalStaffSearch')?.value || '').trim().toLowerCase();
-      if (totalEl) totalEl.textContent = staffDirectory.length.toLocaleString('th-TH');
-
-      const filtered = [];
-      for (let i = 0; i < staffDirectory.length; i++) {
-        const s = staffDirectory[i];
-        if (!q || s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)) {
-          filtered.push(s);
-        }
-      }
-
-      if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:18px;">ไม่พบรายชื่อที่ตรงกับคำค้นหา</td></tr>';
-        return;
-      }
-
-      const displayLimit = 100;
-      const sliced = filtered.slice(0, displayLimit);
-      let rowsHtml = sliced.map(s => `
-        <tr>
-          <td><strong>${escapeHtml(s.id)}</strong></td>
-          <td>${escapeHtml(s.name)}</td>
-          <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="modal-btn" onclick="selectStaffFromModal('${escapeHtml(s.id)}')">เลือก</button>
-            ${s.custom ? `<button type="button" class="modal-btn modal-btn-danger" onclick="deleteStaff('${escapeHtml(s.id)}')">ลบ</button>` : ''}
-          </td>
-        </tr>
-      `).join('');
-
-      if (filtered.length > displayLimit) {
-        rowsHtml += `<tr><td colspan="3" style="text-align:center;color:#64748b;padding:8px;font-size:12px;">แสดง ${displayLimit} จาก ${filtered.length.toLocaleString('th-TH')} รายชื่อ — พิมพ์ค้นหารหัสหรือชื่อด้านบนเพื่อกรองเพิ่มเติม</td></tr>`;
-      }
-      tbody.innerHTML = rowsHtml;
-    }
-
     function resolvePrintedByEnter() {
       const el = document.getElementById('printedBy');
       const val = (el?.value || '').trim();
@@ -2080,9 +1914,6 @@
     }
 
     function refreshDoctorUI() {
-      const countEl = document.getElementById('doctorCountSpan');
-      if (countEl) countEl.textContent = doctorDirectory.length.toLocaleString('th-TH');
-
       const dl = document.getElementById('doctorDatalist');
       if (dl && dl.childElementCount !== doctorDirectory.length) {
         const frag = document.createDocumentFragment();
@@ -2094,10 +1925,6 @@
         });
         dl.innerHTML = '';
         dl.appendChild(frag);
-      }
-
-      if (document.getElementById('doctorModal')?.classList.contains('open')) {
-        renderDoctorTable();
       }
     }
 
@@ -2206,88 +2033,8 @@
       showToast(`บันทึก ว.${lcno} — ${name} เรียบร้อยแล้ว`);
     }
 
-    function openDoctorModal() {
-      const curLcno = document.getElementById('doctorLcnoInput').value.trim();
-      const curName = document.getElementById('doctorName').value.trim();
-      if (curLcno) document.getElementById('modalDocLcno').value = normalizeLcno(curLcno);
-      if (curName) document.getElementById('modalDocName').value = curName;
-      document.getElementById('doctorModal').classList.add('open');
-      renderDoctorTable();
-    }
-
-    function closeDoctorModal() {
-      document.getElementById('doctorModal').classList.remove('open');
-    }
-
-    function addDoctorFromModal() {
-      const lcnoEl = document.getElementById('modalDocLcno');
-      const nameEl = document.getElementById('modalDocName');
-      if (!upsertDoctor(lcnoEl.value, nameEl.value)) {
-        showToast('กรุณากรอกทั้งเลข ว. และชื่อแพทย์');
-        return;
-      }
-      const savedLcno = normalizeLcno(lcnoEl.value);
-      const savedName = nameEl.value.trim();
-      persistDoctorDirectory();
-      lcnoEl.value = '';
-      nameEl.value = '';
-      lcnoEl.focus();
-      lookupDoctorByLcno();
-      showToast(`บันทึก ว.${savedLcno} — ${savedName} แล้ว`);
-    }
-
-    function selectDoctorFromModal(lcno) {
-      const found = doctorDirectory.find(d => d.lcno === lcno);
-      if (!found) return;
-      document.getElementById('doctorLcnoInput').value = found.lcno;
-      document.getElementById('doctorName').value = found.name;
-      lookupDoctorByLcno();
-      closeDoctorModal();
-    }
-
-    function deleteDoctor(lcno) {
-      customDoctors = customDoctors.filter(d => d.lcno !== lcno);
-      persistDoctorDirectory();
-      lookupDoctorByLcno();
-    }
-
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-    }
-
-    function renderDoctorTable() {
-      const tbody = document.getElementById('doctorTableBody');
-      const totalEl = document.getElementById('modalDocTotal');
-      const q = (document.getElementById('modalDocSearch')?.value || '').trim().toLowerCase();
-
-      totalEl.textContent = doctorDirectory.length.toLocaleString('th-TH');
-
-      const filtered = doctorDirectory.filter(d =>
-        !q || d.lcno.toLowerCase().includes(q) || d.name.toLowerCase().includes(q)
-      );
-
-      if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:18px;">ไม่พบแพทย์ที่ตรงกับคำค้นหา</td></tr>';
-        return;
-      }
-
-      const displayLimit = 100;
-      const sliced = filtered.slice(0, displayLimit);
-      let rowsHtml = sliced.map(d => `
-        <tr>
-          <td><strong>ว.${escapeHtml(d.lcno)}</strong></td>
-          <td>${escapeHtml(d.name)}</td>
-          <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="modal-btn" onclick="selectDoctorFromModal('${escapeHtml(d.lcno)}')">เลือก</button>
-            ${d.custom ? `<button type="button" class="modal-btn modal-btn-danger" onclick="deleteDoctor('${escapeHtml(d.lcno)}')">ลบ</button>` : ''}
-          </td>
-        </tr>
-      `).join('');
-
-      if (filtered.length > displayLimit) {
-        rowsHtml += `<tr><td colspan="3" style="text-align:center;color:#64748b;padding:8px;font-size:12px;">แสดง ${displayLimit} จาก ${filtered.length.toLocaleString('th-TH')} รายชื่อ — พิมพ์ค้นหาเลข ว. หรือชื่อด้านบนเพื่อกรองเพิ่มเติม</td></tr>`;
-      }
-      tbody.innerHTML = rowsHtml;
     }
 
     // ===== Pure Offline Code 39 Barcode Generator (SVG) =====
@@ -2965,8 +2712,6 @@
           return;
         }
         if (e.key === 'Escape') {
-          closeDoctorModal();
-          closeStaffModal();
           hideDoctorLiveDropdown();
           hideStaffLiveDropdown();
         }
