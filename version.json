@@ -1,8 +1,8 @@
 {
-  "version": "2.2.3",
+  "version": "2.2.4",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
-  "releaseDate": "2026-12-08",
-  "release_date": "2026-12-08",
-  "changelog": "- ลบส่วนนำเข้าเป็นชุดและคำสั่ง SQL / ข้อมูลภายในฐานข้อมูล (Oracle e-PHIS / SELECT ... FROM dct) ออกจากหน้าต่างทะเบียนรายชื่อแพทย์ในฟอร์มใบนัดชั่วคราว (web/appointment.html, docs/appointment.html, templates/ใบนัดชั่วคราว.html) เพื่อความปลอดภัยและความสะอาดของหน้าจอผู้ใช้งาน"
+  "releaseDate": "2026-12-10",
+  "release_date": "2026-12-10",
+  "changelog": "- ปรับปรุงฟอร์มใบนัดผู้ป่วยชั่วคราว (appointment.html): อัปเดตเบอร์โทรแผนกในคำแนะนำการเลื่อนนัดอัตโนมัติตามหน่วยตรวจที่เลือก (พร้อมช่องปรับ/บันทึกเบอร์โทรรายแผนก), ค้นหาหน่วยตรวจด้วยรหัสแล้วกด Enter (เช่น 800), บังคับกรอกข้อมูลผู้ป่วยและผู้พิมพ์ใบนัดก่อนพิมพ์, เพิ่มระบบค้นหาผู้พิมพ์ใบนัดด้วยรหัสแล้วกด Enter (เช่น 13034), เปลี่ยนค่าเริ่มต้นคลินิกที่ทำการนัดเป็น ศัลยกรรมกระดูกและข้อสามัญและเวชศาสตร์ฟื้นฟู(กิตติฯชั้น6), เพิ่มบรรทัดนัดเจาะเลือด, และลบเลขประจำตัว/ชื่อจริงออกจากตัวอย่างในช่องกรอก"
 }
