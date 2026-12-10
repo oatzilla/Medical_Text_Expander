@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.2.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.4.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.2.4")]
+[assembly: System.Reflection.AssemblyVersion("2.2.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.5.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.2.5")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.2.4";
+        public const string DefaultVersion = "2.2.5";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -2816,7 +2816,7 @@ namespace MedicalTextExpander {
                     }
                 }
                 if (string.IsNullOrEmpty(target)) {
-                    target = "https://oatzilla.github.io/Medical_Text_Expander/appointment.html?v=2.2.4";
+                    target = "https://oatzilla.github.io/Medical_Text_Expander/appointment.html?v=2.2.5";
                 }
                 Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
             } catch (Exception ex) {
