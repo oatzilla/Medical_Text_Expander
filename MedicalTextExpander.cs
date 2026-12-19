@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.3.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.3.2")]
+[assembly: System.Reflection.AssemblyVersion("2.3.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.3.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.3")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.3.2";
+        public const string DefaultVersion = "2.3.3";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -18173,7 +18173,7 @@ if (diff.TotalSeconds <= 0) {
         private ComboBox cmbBedSelector;
         private Button btnInsertBed;
         private Button btnCopy;
-        private SplitContainer splitMain;
+        private Panel pnlInputWrap;
 
         public AiNursingAssistantForm(ExpanderContext ctx) {
             this.context = ctx;
@@ -18182,9 +18182,13 @@ if (diff.TotalSeconds <= 0) {
         }
 
         private void InitializeUI() {
+            this.SuspendLayout();
             this.Text = "🤖 ผู้ช่วย AI สร้างแผนการพยาบาล (Google Gemini — เฉพาะเครื่องนี้)";
-            this.Size = new Size(960, 720);
-            this.MinimumSize = new Size(760, 580);
+            Rectangle wa = (Screen.PrimaryScreen != null) ? Screen.PrimaryScreen.WorkingArea : new Rectangle(0, 0, 1280, 720);
+            int initW = Math.Min(960, Math.Max(740, wa.Width - 40));
+            int initH = Math.Min(700, Math.Max(540, wa.Height - 40));
+            this.Size = new Size(initW, initH);
+            this.MinimumSize = new Size(Math.Min(740, initW), Math.Min(500, initH));
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Color.FromArgb(248, 250, 252);
             this.Font = new Font("Leelawadee UI", 9.5f);
@@ -18353,19 +18357,10 @@ if (diff.TotalSeconds <= 0) {
                 btnClose.Location = new Point(pnlBottom.ClientSize.Width - btnClose.Width - 14, 10);
             };
 
-            // 4. Main SplitContainer (Top: Patient Problem Input, Bottom: AI Result Output)
-            splitMain = new SplitContainer();
-            splitMain.Size = new Size(920, 540);
-            splitMain.Orientation = Orientation.Horizontal;
-            splitMain.SplitterWidth = 6;
-            splitMain.BackColor = Color.FromArgb(226, 232, 240);
-            splitMain.Panel1MinSize = 25;
-            splitMain.Panel2MinSize = 25;
-            splitMain.Dock = DockStyle.Fill;
-
-            // --- Panel 1: Problem Input ---
-            Panel pnlInputWrap = new Panel();
-            pnlInputWrap.Dock = DockStyle.Fill;
+            // 4. Top Input Panel + Draggable Splitter + Bottom Result Panel (no SplitContainer to prevent .NET 4.8 DPI/SplitterDistance crash)
+            pnlInputWrap = new Panel();
+            pnlInputWrap.Dock = DockStyle.Top;
+            pnlInputWrap.Height = Math.Max(195, Math.Min(235, initH / 3));
             pnlInputWrap.BackColor = Color.FromArgb(248, 250, 252);
             pnlInputWrap.Padding = new Padding(14, 8, 14, 8);
 
@@ -18475,7 +18470,13 @@ if (diff.TotalSeconds <= 0) {
             pnlExamples.SendToBack();
             pnlControls.SendToBack();
             txtProblem.BringToFront();
-            splitMain.Panel1.Controls.Add(pnlInputWrap);
+
+            Splitter splitterMain = new Splitter();
+            splitterMain.Dock = DockStyle.Top;
+            splitterMain.Height = 6;
+            splitterMain.MinSize = 140;
+            splitterMain.MinExtra = 140;
+            splitterMain.BackColor = Color.FromArgb(203, 213, 225);
 
             // --- Panel 2: AI Output Preview (Editable) ---
             Panel pnlResultWrap = new Panel();
@@ -18516,44 +18517,28 @@ if (diff.TotalSeconds <= 0) {
             pnlResultWrap.Controls.Add(pnlResHead);
             pnlResHead.SendToBack();
             txtResult.BringToFront();
-            splitMain.Panel2.Controls.Add(pnlResultWrap);
 
-            // Docking order
-            this.Controls.Add(splitMain);
+            // Docking order (reverse Z-order: highest index docks first)
+            this.Controls.Add(pnlResultWrap);
+            this.Controls.Add(splitterMain);
+            this.Controls.Add(pnlInputWrap);
             this.Controls.Add(pnlBottom);
             this.Controls.Add(pnlPdpa);
             this.Controls.Add(pnlHeader);
 
-            this.Shown += (s, e) => SetSafeSplitterDistance(230);
             this.Resize += (s, e) => {
-                if (this.WindowState != FormWindowState.Minimized) {
-                    SetSafeSplitterDistance(splitMain.SplitterDistance);
+                if (this.WindowState != FormWindowState.Minimized && pnlInputWrap != null) {
+                    int available = this.ClientSize.Height - 64 - 30 - 56 - 6;
+                    if (available > 280) {
+                        int maxInputH = available - 140;
+                        if (pnlInputWrap.Height > maxInputH) {
+                            pnlInputWrap.Height = maxInputH;
+                        }
+                    }
                 }
             };
-        }
 
-        private void SetSafeSplitterDistance(int desired) {
-            if (splitMain == null || splitMain.IsDisposed) return;
-            int total = (splitMain.Orientation == Orientation.Horizontal) ? splitMain.Height : splitMain.Width;
-            if (total <= splitMain.SplitterWidth + 60) return;
-            try {
-                int targetMin1 = (total >= 440) ? 160 : Math.Max(25, total / 4);
-                int targetMin2 = (total >= 440) ? 180 : Math.Max(25, total / 4);
-                int maxD = total - targetMin2 - splitMain.SplitterWidth;
-                if (maxD < targetMin1) {
-                    targetMin1 = 25;
-                    targetMin2 = 25;
-                    maxD = total - targetMin2 - splitMain.SplitterWidth;
-                }
-                if (maxD < targetMin1) return;
-
-                splitMain.Panel1MinSize = 25;
-                splitMain.Panel2MinSize = 25;
-                int safe = Math.Max(targetMin1, Math.Min(maxD, desired));
-                splitMain.SplitterDistance = safe;
-                splitMain.Panel1MinSize = targetMin1;
-                splitMain.Panel2MinSize = targetMin2;
-            } catch {}
+            this.ResumeLayout(true);
         }
 
         private void AddExampleChip(FlowLayoutPanel parent, string label, string sampleText) {

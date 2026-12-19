@@ -1,8 +1,8 @@
 {
-  "version": "2.3.2",
+  "version": "2.3.3",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2026-12-19",
   "release_date": "2026-12-19",
-  "changelog": "- แก้ไขข้อผิดพลาด SplitterDistance must be between Panel1MinSize and Width - Panel2MinSize ขณะเปิดหน้าต่างผู้ช่วย AI (AiNursingAssistantForm) ด้วยการกำหนดค่า Panel1MinSize/Panel2MinSize แบบปลอดภัยใน SetSafeSplitterDistance ตามขนาดหน้าต่างจริง"
+  "changelog": "- แก้ไขปัญหา SplitterDistance must be between Panel1MinSize and Width - Panel2MinSize ในหน้าต่างผู้ช่วย AI (AiNursingAssistantForm) อย่างถาวร โดยถอด SplitContainer ออกและเปลี่ยนเป็น Panel + Splitter มาตรฐานที่รองรับทุกขนาดหน้าจอและ Windows DPI Scaling 100%-200%"
 }
