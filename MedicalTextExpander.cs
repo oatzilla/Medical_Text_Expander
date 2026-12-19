@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.3.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.1")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.3.0";
+        public const string DefaultVersion = "2.3.1";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -870,9 +870,9 @@ namespace MedicalTextExpander {
         }
 
         public bool SaveBed(int bedNum, string content, int userSlot = 0, string editorName = "") {
-            if (!IsEnabled || bedNum < 1 || (bedNum > TotalBeds && bedNum != 100 && bedNum != 101 && bedNum != 102)) return false;
+            if (!IsEnabled || bedNum < 1 || (bedNum > TotalBeds && bedNum != 100 && bedNum != 101 && bedNum != 102 && bedNum != 103)) return false;
             try {
-                int remoteBed = (bedNum == 100 || bedNum == 101 || bedNum == 102) ? bedNum : ((userSlot * 100) + bedNum);
+                int remoteBed = (bedNum == 100 || bedNum == 101 || bedNum == 102 || bedNum == 103) ? bedNum : ((userSlot * 100) + bedNum);
                 string author = string.IsNullOrEmpty(editorName) ? Environment.MachineName : editorName;
                 string body = string.Format("{{\"bed_number\":{0},\"content\":\"{1}\",\"updated_at\":\"{2}\",\"updated_by\":\"{3}\"}}",
                     remoteBed, EscapeJson(content), DateTime.UtcNow.ToString("o"), EscapeJson(author));
@@ -888,7 +888,7 @@ namespace MedicalTextExpander {
                     bool ok = resp.StatusCode == HttpStatusCode.OK ||
                               resp.StatusCode == HttpStatusCode.Created ||
                               resp.StatusCode == HttpStatusCode.NoContent;
-                    if (ok && remoteBed != 100 && remoteBed != 101 && remoteBed != 102) {
+                    if (ok && remoteBed != 100 && remoteBed != 101 && remoteBed != 102 && remoteBed != 103) {
                         cachedBedVersion = null;
                     }
                     return ok;
@@ -944,6 +944,26 @@ namespace MedicalTextExpander {
 
         public bool SaveRow102TemplatesJson(string content, string editorName = "") {
             return SaveBed(102, content, 0, editorName);
+        }
+
+        public string FetchRow103AiConfigJson() {
+            if (!IsEnabled) return "";
+            try {
+                HttpWebRequest req = CreateRequest("bed_notes?bed_number=eq.103&select=content", "GET");
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
+                    string json = r.ReadToEnd();
+                    var m = Regex.Match(json, @"""content""\s*:\s*""((?:\\.|[^""\\])*)""", RegexOptions.Singleline);
+                    if (m.Success) {
+                        return UnescapeJsonRaw(m.Groups[1].Value);
+                    }
+                }
+            } catch {}
+            return "";
+        }
+
+        public bool SaveRow103AiConfigJson(string aiConfigJson, string editorName = "") {
+            return SaveBed(103, aiConfigJson, 0, editorName);
         }
 
         public bool EnsureUserSlotRowsExist(int userSlot, string username) {
@@ -1929,7 +1949,7 @@ namespace MedicalTextExpander {
             set { idleTimeoutMinutes = value; SaveConfigFile(); }
         }
 
-        // Local-only Google Gemini API config (saved ONLY in local expander_settings.ini, NEVER synced to Cloud/Web)
+        // Desktop-only Google Gemini AI config (saved locally in expander_settings.ini + synced via Supabase Row 103 for Desktop PCs only; NOT exposed on Web Portal)
         private string geminiApiKey = "";
         public string GeminiApiKey {
             get { return geminiApiKey ?? ""; }
@@ -1940,6 +1960,61 @@ namespace MedicalTextExpander {
         public string GeminiModel {
             get { return string.IsNullOrWhiteSpace(geminiModel) ? GeminiNursingService.DefaultModel : geminiModel; }
             set { geminiModel = string.IsNullOrWhiteSpace(value) ? GeminiNursingService.DefaultModel : value.Trim(); SaveConfigFile(); }
+        }
+
+        public bool SyncAiConfigFromCloud() {
+            try {
+                if (bedNotesManager == null || bedNotesManager.SupabaseClientInstance == null || !bedNotesManager.SupabaseClientInstance.IsEnabled) {
+                    return false;
+                }
+                string json = bedNotesManager.SupabaseClientInstance.FetchRow103AiConfigJson();
+                if (string.IsNullOrWhiteSpace(json)) return false;
+
+                string cloudKey = GeminiNursingService.ExtractJsonStringProperty(json, "api_key");
+                string cloudModel = GeminiNursingService.ExtractJsonStringProperty(json, "model");
+                bool changed = false;
+                if (!string.IsNullOrWhiteSpace(cloudKey) && cloudKey.Trim() != (geminiApiKey ?? "").Trim()) {
+                    geminiApiKey = cloudKey.Trim();
+                    changed = true;
+                }
+                if (!string.IsNullOrWhiteSpace(cloudModel) && cloudModel.Trim() != (geminiModel ?? "").Trim()) {
+                    geminiModel = cloudModel.Trim();
+                    changed = true;
+                }
+                if (changed) SaveConfigFile();
+                return !string.IsNullOrWhiteSpace(cloudKey);
+            } catch {
+                return false;
+            }
+        }
+
+        public void SyncAiConfigFromCloudAsync(Action onDone = null) {
+            ThreadPool.QueueUserWorkItem(_ => {
+                SyncAiConfigFromCloud();
+                if (onDone != null) {
+                    try { onDone(); } catch {}
+                }
+            });
+        }
+
+        public bool SaveAiConfigToCloud(string apiKey, string model) {
+            geminiApiKey = (apiKey ?? "").Trim();
+            geminiModel = string.IsNullOrWhiteSpace(model) ? GeminiNursingService.DefaultModel : model.Trim();
+            SaveConfigFile();
+            try {
+                if (bedNotesManager != null && bedNotesManager.SupabaseClientInstance != null && bedNotesManager.SupabaseClientInstance.IsEnabled) {
+                    string editor = (userManager != null && userManager.CurrentUser != null && !string.IsNullOrEmpty(userManager.CurrentUser.DisplayName))
+                        ? userManager.CurrentUser.DisplayName
+                        : Environment.MachineName;
+                    string aiJson = string.Format(
+                        "{{\"version\":1,\"provider\":\"gemini\",\"api_key\":\"{0}\",\"model\":\"{1}\"}}",
+                        SupabaseSyncClient.EscapeJson(geminiApiKey),
+                        SupabaseSyncClient.EscapeJson(geminiModel)
+                    );
+                    return bedNotesManager.SupabaseClientInstance.SaveRow103AiConfigJson(aiJson, editor);
+                }
+            } catch {}
+            return false;
         }
         private FileSystemWatcher watcher = null;
         private string iconPath;
@@ -2045,6 +2120,7 @@ namespace MedicalTextExpander {
                 var u = userManager.ActiveWorkspaceUser;
                 bedNotesManager.SetActiveWorkspace(u.UserSlot, u.Username, u.DisplayName);
                 bedNotesManager.StartBackgroundSync();
+                SyncAiConfigFromCloudAsync();
             }
 
             reminderManager = new WardReminderManager(appBaseDir, localBedNotesDir);
@@ -17418,13 +17494,14 @@ if (diff.TotalSeconds <= 0) {
     }
 
     public static class GeminiNursingService {
-        public const string DefaultModel = "gemini-2.5-flash";
+        public const string DefaultModel = "gemini-3.5-flash-lite";
 
         public static readonly string[] PresetModels = new string[] {
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-pro",
-            "gemini-2.0-flash"
+            "gemini-3.5-flash-lite",
+            "gemini-flash-lite-latest",
+            "gemini-3.1-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-2.5-flash"
         };
 
         public static string DetectPossiblePhiWarning(string text) {
@@ -17653,7 +17730,7 @@ if (diff.TotalSeconds <= 0) {
             StringBuilder sb = new StringBuilder();
             sb.Append("{");
             if (!string.IsNullOrEmpty(systemPrompt)) {
-                sb.Append("\"system_instruction\":{\"parts\":[{\"text\":\"");
+                sb.Append("\"systemInstruction\":{\"parts\":[{\"text\":\"");
                 sb.Append(SupabaseSyncClient.EscapeJson(systemPrompt));
                 sb.Append("\"}]},");
             }
@@ -17692,10 +17769,10 @@ if (diff.TotalSeconds <= 0) {
                 return "สิทธิ์การใช้งาน API Key ไม่ผ่าน (HTTP " + statusCode + "): กรุณาตรวจสอบว่าเปิดใช้งาน Generative Language API และคีย์ถูกต้อง\r\nรายละเอียด: " + apiMsg;
             }
             if (statusCode == 404) {
-                return "ไม่พบโมเดล '" + model + "' (HTTP 404): กรุณาลองเปลี่ยนชื่อโมเดลเป็น gemini-2.5-flash ในหน้าตั้งค่า\r\nรายละเอียด: " + apiMsg;
+                return "ไม่พบโมเดล '" + model + "' (HTTP 404): กรุณาลองเปลี่ยนชื่อโมเดลเป็น gemini-3.5-flash-lite ในหน้าตั้งค่า\r\nรายละเอียด: " + apiMsg;
             }
             if (statusCode == 429) {
-                return "ใช้งานเกินโควตาชั่วคราว (HTTP 429 Rate Limit): กรุณารอสัก 15-30 วินาทีแล้วลองใหม่ หรือสลับไปใช้โมเดล gemini-2.5-flash-lite\r\nรายละเอียด: " + apiMsg;
+                return "ใช้งานเกินโควตาชั่วคราว (HTTP 429 Rate Limit): กรุณารอสัก 15-30 วินาทีแล้วลองใหม่ หรือสลับไปใช้โมเดล gemini-3.5-flash-lite\r\nรายละเอียด: " + apiMsg;
             }
             if (statusCode > 0) {
                 return "Google Gemini API ตอบกลับผิดพลาด (HTTP " + statusCode + "): " + (!string.IsNullOrEmpty(apiMsg) ? apiMsg : wex.Message);
@@ -17890,7 +17967,7 @@ if (diff.TotalSeconds <= 0) {
             pnlHeader.Controls.Add(lblHead);
 
             Label lblSub = new Label();
-            lblSub.Text = "🔒 คีย์จะถูกเก็บไว้เฉพาะไฟล์ expander_settings.ini บนเครื่องนี้เท่านั้น ไม่ส่งขึ้น Cloud หรือหน้าเว็บ";
+            lblSub.Text = "☁️ บันทึกบนเครื่องและซิงค์ Supabase Cloud (Row 103 เฉพาะโปรแกรม Desktop — ไม่แสดงบนเว็บ)";
             lblSub.Font = new Font("Leelawadee UI", 8.5f);
             lblSub.ForeColor = Color.FromArgb(221, 214, 254);
             lblSub.Location = new Point(18, 33);
@@ -17899,7 +17976,7 @@ if (diff.TotalSeconds <= 0) {
             this.Controls.Add(pnlHeader);
 
             Label lblKey = new Label();
-            lblKey.Text = "Google Gemini API Key (ขึ้นต้นด้วย AIza...):";
+            lblKey.Text = "Google Gemini API Key (ขึ้นต้นด้วย AQ. หรือ AIza...):";
             lblKey.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
             lblKey.ForeColor = Color.FromArgb(30, 41, 59);
             lblKey.Location = new Point(20, 72);
@@ -17935,7 +18012,7 @@ if (diff.TotalSeconds <= 0) {
             this.Controls.Add(lnkGetKey);
 
             Label lblModel = new Label();
-            lblModel.Text = "โมเดล Gemini ที่ใช้งาน (แนะนำ gemini-2.5-flash):";
+            lblModel.Text = "โมเดล Gemini ที่ใช้งาน (แนะนำ gemini-3.5-flash-lite):";
             lblModel.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
             lblModel.ForeColor = Color.FromArgb(30, 41, 59);
             lblModel.Location = new Point(20, 162);
@@ -17973,8 +18050,43 @@ if (diff.TotalSeconds <= 0) {
             lblTestStatus.Font = new Font("Leelawadee UI", 8.5f);
             this.Controls.Add(lblTestStatus);
 
+            Button btnPullCloud = new Button();
+            btnPullCloud.Text = "☁️ ดึงคีย์จาก Cloud";
+            btnPullCloud.Location = new Point(20, 268);
+            btnPullCloud.Size = new Size(142, 34);
+            btnPullCloud.BackColor = Color.FromArgb(240, 253, 250);
+            btnPullCloud.ForeColor = Color.FromArgb(15, 118, 110);
+            btnPullCloud.FlatStyle = FlatStyle.Flat;
+            btnPullCloud.FlatAppearance.BorderColor = Color.FromArgb(153, 246, 228);
+            btnPullCloud.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            btnPullCloud.Cursor = Cursors.Hand;
+            btnPullCloud.Click += (s, e) => {
+                if (context == null) return;
+                lblTestStatus.ForeColor = Color.FromArgb(30, 64, 175);
+                lblTestStatus.Text = "⏳ กำลังดึงคีย์จาก Supabase Cloud (Row 103)...";
+                context.SyncAiConfigFromCloudAsync(() => {
+                    if (!this.IsDisposed && this.IsHandleCreated) {
+                        try {
+                            this.BeginInvoke(new MethodInvoker(() => {
+                                if (this.IsDisposed) return;
+                                txtApiKey.Text = context.GeminiApiKey;
+                                cmbModel.Text = context.GeminiModel;
+                                if (!string.IsNullOrWhiteSpace(context.GeminiApiKey)) {
+                                    lblTestStatus.ForeColor = Color.FromArgb(4, 120, 87);
+                                    lblTestStatus.Text = "✅ ดึง Gemini API Key จาก Supabase Cloud เรียบร้อยแล้ว";
+                                } else {
+                                    lblTestStatus.ForeColor = Color.FromArgb(180, 83, 9);
+                                    lblTestStatus.Text = "⚠️ ยังไม่พบคีย์บน Supabase Cloud (Row 103)";
+                                }
+                            }));
+                        } catch {}
+                    }
+                });
+            };
+            this.Controls.Add(btnPullCloud);
+
             btnSave = new Button();
-            btnSave.Text = "💾 บันทึกค่า (เฉพาะเครื่องนี้)";
+            btnSave.Text = "💾 บันทึก & ซิงค์ Cloud";
             btnSave.Location = new Point(248, 268);
             btnSave.Size = new Size(176, 34);
             btnSave.BackColor = Color.FromArgb(91, 33, 182);
@@ -17985,9 +18097,13 @@ if (diff.TotalSeconds <= 0) {
             btnSave.Cursor = Cursors.Hand;
             btnSave.Click += (s, e) => {
                 if (context != null) {
-                    context.GeminiApiKey = txtApiKey.Text.Trim();
+                    string keyVal = txtApiKey.Text.Trim();
                     string mdl = cmbModel.Text.Trim();
-                    context.GeminiModel = string.IsNullOrEmpty(mdl) ? GeminiNursingService.DefaultModel : mdl;
+                    if (string.IsNullOrEmpty(mdl)) mdl = GeminiNursingService.DefaultModel;
+                    bool synced = context.SaveAiConfigToCloud(keyVal, mdl);
+                    if (synced) {
+                        context.ShowNotification("บันทึกและซิงค์ Gemini API Key ขึ้น Supabase Cloud (Row 103) เรียบร้อยแล้ว");
+                    }
                 }
                 this.DialogResult = DialogResult.OK;
                 this.Close();
@@ -18596,6 +18712,18 @@ if (diff.TotalSeconds <= 0) {
             }
             UpdateInsertButtonText();
             RefreshApiKeyStatus();
+
+            if (context != null) {
+                context.SyncAiConfigFromCloudAsync(() => {
+                    if (!this.IsDisposed && this.IsHandleCreated) {
+                        try {
+                            this.BeginInvoke(new MethodInvoker(() => {
+                                if (!this.IsDisposed) RefreshApiKeyStatus();
+                            }));
+                        } catch {}
+                    }
+                });
+            }
 
             this.Show();
             this.WindowState = FormWindowState.Normal;
