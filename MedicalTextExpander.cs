@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.2.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.7.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.2.7")]
+[assembly: System.Reflection.AssemblyVersion("2.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.0")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.2.7";
+        public const string DefaultVersion = "2.3.0";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -1810,6 +1810,7 @@ namespace MedicalTextExpander {
         private BedNotesForm bedNotesForm;
         private ClinicalCalculatorForm calculatorForm;
         private NicNocSelectorForm nicNocForm;
+        private AiNursingAssistantForm aiNursingForm;
         public NicNocSelectorForm NicNocFormInstance { get { return nicNocForm; } }
         public BedNotesForm BedNotesFormInstance { get { return bedNotesForm; } }
         public ClinicalCalculatorForm CalculatorFormInstance { get { return calculatorForm; } }
@@ -1926,6 +1927,19 @@ namespace MedicalTextExpander {
         public int IdleTimeoutMinutes {
             get { return idleTimeoutMinutes; }
             set { idleTimeoutMinutes = value; SaveConfigFile(); }
+        }
+
+        // Local-only Google Gemini API config (saved ONLY in local expander_settings.ini, NEVER synced to Cloud/Web)
+        private string geminiApiKey = "";
+        public string GeminiApiKey {
+            get { return geminiApiKey ?? ""; }
+            set { geminiApiKey = (value ?? "").Trim(); SaveConfigFile(); }
+        }
+
+        private string geminiModel = GeminiNursingService.DefaultModel;
+        public string GeminiModel {
+            get { return string.IsNullOrWhiteSpace(geminiModel) ? GeminiNursingService.DefaultModel : geminiModel; }
+            set { geminiModel = string.IsNullOrWhiteSpace(value) ? GeminiNursingService.DefaultModel : value.Trim(); SaveConfigFile(); }
         }
         private FileSystemWatcher watcher = null;
         private string iconPath;
@@ -2140,6 +2154,7 @@ namespace MedicalTextExpander {
             trayMenu.Items.Add(string.Format("🛏️ บันทึกข้อมูลผู้ป่วยรายเตียง (Bed Notes 1-{0}) (กด F7)", totalBeds), null, (s, e) => ShowBedNotes());
             trayMenu.Items.Add("📌 ตัวเตือนหัตถการค้างจอ (Ward Sticky Pad) (กด Alt+T)", null, (s, e) => ShowStickyReminders());
             trayMenu.Items.Add("🩺 แผนการพยาบาลมาตรฐานสากล NANDA-I, NIC, NOC (กด Alt+N)", null, (s, e) => ShowNicNoc());
+            trayMenu.Items.Add("🤖 ผู้ช่วย AI สร้างแผนการพยาบาล (Gemini — เฉพาะเครื่องนี้) (กด Alt+G)", null, (s, e) => ShowAiNursing());
             trayMenu.Items.Add("🧮 คำนวณค่าวิกฤต & ABG/ยา (Clinical Calculators) (กด Alt+C)", null, (s, e) => ShowCalculator());
             trayMenu.Items.Add("📅 เปิดฟอร์มทำใบนัดชั่วคราว (รพ.ธรรมศาสตร์ฯ)", null, (s, e) => OpenAppointmentSlip());
             trayMenu.Items.Add("📜 ดูประวัติข้อมูลเตียงย้อนหลัง (Bed History & Recovery)", null, (s, e) => ShowBedHistory(1));
@@ -2275,6 +2290,11 @@ namespace MedicalTextExpander {
                         if (int.TryParse(t.Substring("IdleTimeoutMinutes=".Length).Trim(), out to) && to >= 0 && to <= 1440) {
                             idleTimeoutMinutes = to;
                         }
+                    } else if (t.StartsWith("GeminiApiKey=", StringComparison.OrdinalIgnoreCase)) {
+                        geminiApiKey = t.Substring("GeminiApiKey=".Length).Trim();
+                    } else if (t.StartsWith("GeminiModel=", StringComparison.OrdinalIgnoreCase)) {
+                        string gm = t.Substring("GeminiModel=".Length).Trim();
+                        if (!string.IsNullOrEmpty(gm)) geminiModel = gm;
                     }
                 }
             } catch {}
@@ -2322,6 +2342,8 @@ namespace MedicalTextExpander {
                 if (!string.IsNullOrEmpty(activeApiKey)) sb.AppendLine("EmailApiKey=" + activeApiKey);
                 if (!string.IsNullOrEmpty(activeSender)) sb.AppendLine("EmailSender=" + activeSender);
                 sb.AppendLine("IdleTimeoutMinutes=" + idleTimeoutMinutes);
+                if (!string.IsNullOrEmpty(geminiApiKey)) sb.AppendLine("GeminiApiKey=" + geminiApiKey);
+                if (!string.IsNullOrEmpty(geminiModel)) sb.AppendLine("GeminiModel=" + geminiModel);
                 File.WriteAllText(settingsIniPath, sb.ToString(), Encoding.UTF8);
             } catch {}
         }
@@ -2584,6 +2606,13 @@ namespace MedicalTextExpander {
                     return (IntPtr)1;
                 }
 
+                // Alt+G or Ctrl+Shift+G -> Open Local Google Gemini AI Nursing Assistant
+                if ((isAlt && key == Keys.G) || (isCtrl && isShift && key == Keys.G)) {
+                    if (syncContext != null) syncContext.Post(_ => ShowAiNursing(), null);
+                    else ShowAiNursing();
+                    return (IntPtr)1;
+                }
+
                 // Alt+T or Ctrl+Shift+T -> Open/Toggle Ward Care & Task Reminders (Sticky Notepad)
                 if ((isAlt && key == Keys.T) || (isCtrl && isShift && key == Keys.T)) {
                     if (syncContext != null) syncContext.Post(_ => ShowStickyReminders(), null);
@@ -2788,6 +2817,22 @@ namespace MedicalTextExpander {
             }
         }
 
+        public void ShowAiNursing(int targetBed = -1) {
+            try {
+                if (aiNursingForm == null || aiNursingForm.IsDisposed) {
+                    aiNursingForm = new AiNursingAssistantForm(this);
+                }
+                int bedToUse = targetBed;
+                if (bedToUse <= 0 && bedNotesForm != null && !bedNotesForm.IsDisposed) {
+                    bedToUse = bedNotesForm.CurrentBed;
+                }
+                if (bedToUse <= 0) bedToUse = 1;
+                aiNursingForm.ShowAndFocus(bedToUse);
+            } catch (Exception ex) {
+                MessageBox.Show("ไม่สามารถเปิดหน้าต่างผู้ช่วย AI ได้: " + ex.Message, "ข้อผิดพลาด AI Assistant", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         public void ShowCalculator(int targetBed = -1) {
             if (calculatorForm == null || calculatorForm.IsDisposed) {
                 calculatorForm = new ClinicalCalculatorForm(this);
@@ -2824,7 +2869,7 @@ namespace MedicalTextExpander {
             }
         }
 
-        public void InsertToBedNote(int bedNum, string snippet) {
+        public void InsertToBedNote(int bedNum, string snippet, string customNotice = null) {
             if (bedNum < 1 || bedNum > totalBeds || string.IsNullOrEmpty(snippet)) return;
 
             if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
@@ -2841,7 +2886,7 @@ namespace MedicalTextExpander {
                 }
                 ShowBedNotes(bedNum);
             }
-            ShowNotification(string.Format("บันทึกผลการคำนวณลงเตียง {0} เรียบร้อยแล้ว", bedNum));
+            ShowNotification(!string.IsNullOrEmpty(customNotice) ? customNotice : string.Format("บันทึกข้อมูลลงเตียง {0:D2} เรียบร้อยแล้ว", bedNum));
         }
 
         public bool PromptAdminPassword(IWin32Window owner = null) {
@@ -2874,6 +2919,7 @@ namespace MedicalTextExpander {
             }
             if (paletteForm != null && !paletteForm.IsDisposed) paletteForm.Hide();
             if (nicNocForm != null && !nicNocForm.IsDisposed) nicNocForm.Hide();
+            if (aiNursingForm != null && !aiNursingForm.IsDisposed) aiNursingForm.Hide();
             if (calculatorForm != null && !calculatorForm.IsDisposed) calculatorForm.Hide();
             if (stickyReminderForm != null && !stickyReminderForm.IsDisposed) stickyReminderForm.Hide();
             if (historyViewerForm != null && !historyViewerForm.IsDisposed) historyViewerForm.Hide();
@@ -3033,6 +3079,10 @@ namespace MedicalTextExpander {
                 if (nicNocForm != null && !nicNocForm.IsDisposed) {
                     try { nicNocForm.Dispose(); } catch {}
                     nicNocForm = null;
+                }
+                if (aiNursingForm != null && !aiNursingForm.IsDisposed) {
+                    try { aiNursingForm.Dispose(); } catch {}
+                    aiNursingForm = null;
                 }
                 if (calculatorForm != null && !calculatorForm.IsDisposed) {
                     try { calculatorForm.Dispose(); } catch {}
@@ -7557,6 +7607,7 @@ namespace MedicalTextExpander {
         private Label lblAppTitle;
         private Button btnCalc;
         private Button btnNicNoc;
+        private Button btnAiNursing;
         private Button btnMobilePortal;
         private Button btnIoTemplate;
         private Button btnAppointment;
@@ -7751,6 +7802,18 @@ namespace MedicalTextExpander {
             btnNicNoc.Cursor = Cursors.Hand;
             btnNicNoc.Click += (s, e) => context.ShowNicNoc(currentBed);
             pnlTop.Controls.Add(btnNicNoc);
+
+            btnAiNursing = new Button();
+            btnAiNursing.Text = "🤖 AI ช่วยร่าง";
+            btnAiNursing.Size = new Size(122, 34);
+            btnAiNursing.BackColor = Color.FromArgb(109, 40, 217);
+            btnAiNursing.ForeColor = Color.White;
+            btnAiNursing.FlatStyle = FlatStyle.Flat;
+            btnAiNursing.FlatAppearance.BorderSize = 0;
+            btnAiNursing.Font = FontMenu95Bold;
+            btnAiNursing.Cursor = Cursors.Hand;
+            btnAiNursing.Click += (s, e) => context.ShowAiNursing(currentBed);
+            pnlTop.Controls.Add(btnAiNursing);
 
             btnGoToPalette = new Button();
             btnGoToPalette.Text = "📋 คลังข้อวินิจฉัย/DAR (F8)";
@@ -8202,6 +8265,20 @@ namespace MedicalTextExpander {
             btnQuickNicNoc.Cursor = Cursors.Hand;
             btnQuickNicNoc.Click += (s, e) => context.ShowNicNoc(currentBed);
             pnlQuickButtons.Controls.Add(btnQuickNicNoc);
+
+            Button btnQuickAi = new Button();
+            btnQuickAi.Text = "🤖 AI ช่วยร่าง DAR (Alt+G)";
+            btnQuickAi.Font = FontBedBold85;
+            btnQuickAi.BackColor = Color.FromArgb(237, 233, 254);
+            btnQuickAi.ForeColor = Color.FromArgb(91, 33, 182);
+            btnQuickAi.FlatStyle = FlatStyle.Flat;
+            btnQuickAi.FlatAppearance.BorderColor = Color.FromArgb(196, 181, 253);
+            btnQuickAi.Height = 25;
+            btnQuickAi.AutoSize = true;
+            btnQuickAi.Margin = new Padding(2, 1, 2, 1);
+            btnQuickAi.Cursor = Cursors.Hand;
+            btnQuickAi.Click += (s, e) => context.ShowAiNursing(currentBed);
+            pnlQuickButtons.Controls.Add(btnQuickAi);
 
             txtNote = new TextBox();
             txtNote.Dock = DockStyle.Fill;
@@ -8689,6 +8766,21 @@ namespace MedicalTextExpander {
             // Note: DAR Catalog and SOS Calculator are already permanently available
             // on pnlQuickButtons right above the nurse note. Only show them on pnlTop if screen
             // is wide enough (>= 1260px) to prevent ANY collision with left controls.
+            if (btnAiNursing != null) {
+                int neededW = 122;
+                if (w >= 1420 && (rx - neededW >= leftLimit + 15)) {
+                    btnAiNursing.Visible = true;
+                    btnAiNursing.Text = "🤖 AI ช่วยร่าง";
+                    btnAiNursing.Size = new Size(122, 34);
+                    btnAiNursing.Location = new Point(rx - btnAiNursing.Width, 11);
+                    rx -= (btnAiNursing.Width + 6);
+                } else {
+                    btnAiNursing.Visible = false;
+                }
+                if (bedToolTip != null) {
+                    bedToolTip.SetToolTip(btnAiNursing, "ผู้ช่วย AI สร้างข้อวินิจฉัย กิจกรรม และประเมินผลการพยาบาลด้วย Google Gemini (เฉพาะเครื่องนี้, Alt+G)");
+                }
+            }
             if (btnNicNoc != null) {
                 int neededW = 125;
                 if (w >= 1350 && (rx - neededW >= leftLimit + 15)) {
@@ -17313,6 +17405,1204 @@ if (diff.TotalSeconds <= 0) {
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
+    }
+
+    // =========================================================================
+    // Local-Only Google Gemini AI Nursing Assistant (v2.3.0 - Desktop Only)
+    // =========================================================================
+    public class GeminiResult {
+        public bool Success { get; set; }
+        public string Text { get; set; }
+        public string ErrorMessage { get; set; }
+        public long ElapsedMs { get; set; }
+    }
+
+    public static class GeminiNursingService {
+        public const string DefaultModel = "gemini-2.5-flash";
+
+        public static readonly string[] PresetModels = new string[] {
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-pro",
+            "gemini-2.0-flash"
+        };
+
+        public static string DetectPossiblePhiWarning(string text) {
+            if (string.IsNullOrEmpty(text)) return null;
+            List<string> hits = new List<string>();
+            if (Regex.IsMatch(text, @"\bHN\s*[:.#\-]?\s*\d{4,}\b", RegexOptions.IgnoreCase)) {
+                hits.Add("หมายเลข HN");
+            }
+            if (Regex.IsMatch(text, @"\b\d{13}\b") || Regex.IsMatch(text, @"\b\d-\d{4}-\d{5}-\d{2}-\d\b")) {
+                hits.Add("เลขประจำตัวประชาชน 13 หลัก");
+            }
+            if (Regex.IsMatch(text, @"\b0[689]\d[- ]?\d{3}[- ]?\d{4}\b")) {
+                hits.Add("เบอร์โทรศัพท์");
+            }
+            if (Regex.IsMatch(text, @"(?:^|[\s,])(?:นาย|นางสาว|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)\s*[ก-๙]{2,}")) {
+                hits.Add("คำนำหน้าและชื่อผู้ป่วย");
+            }
+            if (hits.Count == 0) return null;
+            return string.Join(", ", hits.ToArray());
+        }
+
+        public static string StripPossiblePhi(string text) {
+            if (string.IsNullOrEmpty(text)) return "";
+            string s = text;
+            s = Regex.Replace(s, @"\bHN\s*[:.#\-]?\s*\d{4,}\b", "HN [ซ่อน]", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\b\d-\d{4}-\d{5}-\d{2}-\d\b", "[ซ่อนเลขบัตร]");
+            s = Regex.Replace(s, @"\b\d{13}\b", "[ซ่อนเลขบัตร]");
+            s = Regex.Replace(s, @"\b0[689]\d[- ]?\d{3}[- ]?\d{4}\b", "[ซ่อนเบอร์โทร]");
+            s = Regex.Replace(s, @"(?:^|[\s,])(?:นาย|นางสาว|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)\s*[ก-๙]+(?:\s+[ก-๙]+)?", " ผู้ป่วย");
+            return s.Trim();
+        }
+
+        public static GeminiResult GenerateNursingPlan(string apiKey, string model, string patientProblem, int formatIndex, int detailIndex) {
+            Stopwatch sw = Stopwatch.StartNew();
+            GeminiResult res = new GeminiResult();
+
+            string key = (apiKey ?? "").Trim();
+            if (string.IsNullOrEmpty(key)) {
+                res.Success = false;
+                res.ErrorMessage = "ยังไม่ได้ตั้งค่า Google Gemini API Key กรุณากดปุ่ม [⚙️ ตั้งค่า API Key] ด้านบนขวาเพื่อใส่คีย์ก่อนใช้งานครับ";
+                return res;
+            }
+
+            string mdl = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
+            string cleanProblem = (patientProblem ?? "").Trim();
+            if (string.IsNullOrEmpty(cleanProblem)) {
+                res.Success = false;
+                res.ErrorMessage = "กรุณาพิมพ์อาการหรือปัญหาของผู้ป่วยก่อนครับ";
+                return res;
+            }
+
+            string systemPrompt = BuildSystemPrompt(formatIndex, detailIndex);
+            string userPrompt = "ข้อมูลอาการ/ปัญหาผู้ป่วย:\n" + cleanProblem + "\n\nกรุณาร่างบันทึกทางการพยาบาลตามรูปแบบที่กำหนดอย่างถูกต้อง ครบถ้วน และพร้อมนำไปตรวจทานเพื่อใช้งานจริง";
+
+            try {
+                try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch {}
+
+                string url = "https://generativelanguage.googleapis.com/v1beta/models/" + Uri.EscapeDataString(mdl) + ":generateContent";
+                string payload = BuildRequestJson(systemPrompt, userPrompt, 0.3, 4096);
+                byte[] bodyBytes = Encoding.UTF8.GetBytes(payload);
+
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "POST";
+                req.ContentType = "application/json; charset=utf-8";
+                req.Headers["x-goog-api-key"] = key;
+                req.Timeout = 60000;
+                req.ReadWriteTimeout = 60000;
+                req.ContentLength = bodyBytes.Length;
+
+                using (Stream reqStream = req.GetRequestStream()) {
+                    reqStream.Write(bodyBytes, 0, bodyBytes.Length);
+                }
+
+                string respJson = "";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
+                    respJson = sr.ReadToEnd();
+                }
+
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+
+                string extracted = ExtractGeminiResponseText(respJson);
+                if (string.IsNullOrWhiteSpace(extracted)) {
+                    res.Success = false;
+                    res.ErrorMessage = "AI ไม่ได้ส่งข้อความตอบกลับมา (อาจถูกบล็อกโดย Safety Filter หรือรูปแบบตอบกลับผิดพลาด) กรุณาลองปรับข้อความปัญหาแล้วลองใหม่ครับ";
+                    return res;
+                }
+
+                res.Success = true;
+                res.Text = SanitizeClinicalOutput(extracted);
+                return res;
+            } catch (WebException wex) {
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                res.Success = false;
+                res.ErrorMessage = FormatWebError(wex, mdl);
+                return res;
+            } catch (Exception ex) {
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                res.Success = false;
+                res.ErrorMessage = "เกิดข้อผิดพลาดในการเรียก Google Gemini API: " + ex.Message;
+                return res;
+            }
+        }
+
+        public static GeminiResult TestConnection(string apiKey, string model) {
+            Stopwatch sw = Stopwatch.StartNew();
+            GeminiResult res = new GeminiResult();
+            string key = (apiKey ?? "").Trim();
+            string mdl = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
+
+            if (string.IsNullOrEmpty(key)) {
+                res.Success = false;
+                res.ErrorMessage = "กรุณากรอก Google Gemini API Key ก่อนทดสอบครับ";
+                return res;
+            }
+
+            try {
+                try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch {}
+
+                string url = "https://generativelanguage.googleapis.com/v1beta/models/" + Uri.EscapeDataString(mdl) + ":generateContent";
+                string payload = BuildRequestJson("ตอบสั้นๆ เพียงคำว่า OK", "ทดสอบการเชื่อมต่อ", 0.0, 64);
+                byte[] bodyBytes = Encoding.UTF8.GetBytes(payload);
+
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "POST";
+                req.ContentType = "application/json; charset=utf-8";
+                req.Headers["x-goog-api-key"] = key;
+                req.Timeout = 20000;
+                req.ReadWriteTimeout = 20000;
+                req.ContentLength = bodyBytes.Length;
+
+                using (Stream reqStream = req.GetRequestStream()) {
+                    reqStream.Write(bodyBytes, 0, bodyBytes.Length);
+                }
+
+                string respJson = "";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
+                    respJson = sr.ReadToEnd();
+                }
+
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                string txt = ExtractGeminiResponseText(respJson);
+                res.Success = true;
+                res.Text = string.IsNullOrWhiteSpace(txt) ? "OK" : txt.Trim();
+                return res;
+            } catch (WebException wex) {
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                res.Success = false;
+                res.ErrorMessage = FormatWebError(wex, mdl);
+                return res;
+            } catch (Exception ex) {
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                res.Success = false;
+                res.ErrorMessage = "ทดสอบไม่สำเร็จ: " + ex.Message;
+                return res;
+            }
+        }
+
+        private static string BuildSystemPrompt(int formatIndex, int detailIndex) {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("คุณคือพยาบาลวิชาชีพชำนาญการประจำหอผู้ป่วยในโรงพยาบาลไทย ทำหน้าที่ช่วยร่างบันทึกทางการพยาบาลอย่างถูกต้องตามหลักวิชาการพยาบาลและมาตรฐานสากล (Focus Charting DAR / NANDA-I / NIC / NOC)");
+            sb.AppendLine();
+            sb.AppendLine("กฎบังคับที่ต้องปฏิบัติอย่างเคร่งครัด:");
+            sb.AppendLine("1. เขียนเป็นภาษาไทยทางการแพทย์-การพยาบาลที่กระชับ เป็นมืออาชีพ และใช้ศัพท์ทางการแพทย์ภาษาอังกฤษในวงเล็บเฉพาะคำมาตรฐาน");
+            sb.AppendLine("2. ห้ามใช้สัญลักษณ์ Markdown เช่น **, ##, ###, ``` และห้ามใช้เครื่องหมาย Backslash (\\) โดยเด็ดขาด ให้ใช้ข้อความธรรมดา (Plain Text) ที่วางลงระบบ HIS/e-PHIS ได้ทันที");
+            sb.AppendLine("3. ห้ามแต่งเติมหรือสมมติค่าสัญญาณชีพ ผลแล็บ ปริมาณสารน้ำ หรือข้อมูลที่ผู้ใช้ไม่ได้ระบุ หากไม่มีข้อมูลให้เว้นช่องด้วยจุดสามจุด (...) เช่น BP .../... mmHg, T ... °C, Pain score .../10 เพื่อให้พยาบาลกรอกตามจริง");
+            sb.AppendLine("4. แยกกิจกรรมการพยาบาลเป็นข้อๆ ทีละบรรทัด ขึ้นต้นด้วย \"- \" เพื่อให้พยาบาลอ่านง่ายและเลือกคัดลอกได้สะดวก");
+            sb.AppendLine("5. ไม่ต้องเขียนคำทักทาย คำนำ หรือคำลงท้าย ให้แสดงเฉพาะเนื้อหาบันทึกการพยาบาลที่พร้อมใช้งานทันที");
+
+            if (detailIndex == 1) {
+                sb.AppendLine("6. ระดับความละเอียด: กระชับสั้น เน้นใจความสำคัญ 4-6 ข้อต่อหัวข้อ เหมาะสำหรับบันทึกด่วนใน e-PHIS");
+            } else if (detailIndex == 2) {
+                sb.AppendLine("6. ระดับความละเอียด: ละเอียดครบถ้วน ครอบคลุมการประเมิน การปฏิบัติการพยาบาล การให้ยา/หัตถการตามแผน การเฝ้าระวังภาวะแทรกซ้อน และการให้ความรู้ผู้ป่วย/ญาติ");
+            } else {
+                sb.AppendLine("6. ระดับความละเอียด: มาตรฐานหอผู้ป่วย ครอบคลุมชัดเจน 6-8 ข้อ อ่านง่ายนำไปใช้ได้จริง");
+            }
+
+            sb.AppendLine();
+            if (formatIndex == 1) {
+                sb.AppendLine("รูปแบบผลลัพธ์ที่ต้องใช้ (Focus Charting DAR แยก 3 เวร):");
+                sb.AppendLine("Focus: [ระบุข้อวินิจฉัยทางการพยาบาลที่ตรงกับปัญหาผู้ป่วย]");
+                sb.AppendLine("Goal: [ระบุเป้าหมายและเกณฑ์การประเมินผลที่วัดได้ชัดเจน]");
+                sb.AppendLine("Data: [สรุปข้อมูลสนับสนุนจากอาการ/ปัญหาที่ได้รับ และเว้น ... สำหรับค่า V/S ที่ไม่ได้ระบุ]");
+                sb.AppendLine("Action:");
+                sb.AppendLine("[☀️ เวรเช้า]");
+                sb.AppendLine("- ...");
+                sb.AppendLine("[⛅ เวรบ่าย]");
+                sb.AppendLine("- ...");
+                sb.AppendLine("[🌙 เวรดึก]");
+                sb.AppendLine("- ...");
+                sb.AppendLine("Response: [ระบุการประเมินผลการพยาบาลและผลลัพธ์หลังให้การพยาบาล เว้น ... สำหรับค่าที่วัดจริง]");
+            } else if (formatIndex == 2) {
+                sb.AppendLine("รูปแบบผลลัพธ์ที่ต้องใช้ (แผนการพยาบาลมาตรฐาน NANDA-I / NIC / NOC):");
+                sb.AppendLine("ข้อวินิจฉัยทางการพยาบาล (NANDA-I): [ระบุข้อวินิจฉัยภาษาไทยและภาษาอังกฤษพร้อมรหัส NANDA-I หากทราบ]");
+                sb.AppendLine("ข้อมูลสนับสนุน (Defining Characteristics / Risk Factors):");
+                sb.AppendLine("- ...");
+                sb.AppendLine("เป้าหมายและเกณฑ์ผลลัพธ์ (NOC):");
+                sb.AppendLine("- ...");
+                sb.AppendLine("กิจกรรมการพยาบาล (NIC):");
+                sb.AppendLine("- ...");
+                sb.AppendLine("การประเมินผลการพยาบาล (Evaluation / Response):");
+                sb.AppendLine("- ...");
+            } else {
+                sb.AppendLine("รูปแบบผลลัพธ์ที่ต้องใช้ (Focus Charting DAR มาตรฐาน):");
+                sb.AppendLine("Focus: [ระบุข้อวินิจฉัยทางการพยาบาลที่ตรงกับปัญหาผู้ป่วย]");
+                sb.AppendLine("Goal: [ระบุเป้าหมายและเกณฑ์การประเมินผลที่วัดได้ชัดเจน]");
+                sb.AppendLine("Data: [สรุปข้อมูลสนับสนุนจากอาการ/ปัญหาที่ได้รับ และเว้น ... สำหรับค่า V/S ที่ไม่ได้ระบุ]");
+                sb.AppendLine("Action:");
+                sb.AppendLine("- ...");
+                sb.AppendLine("Response: [ระบุการประเมินผลการพยาบาลและผลลัพธ์หลังให้การพยาบาล เว้น ... สำหรับค่าที่วัดจริง]");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("หากปัญหาผู้ป่วยมีมากกว่า 1 ปัญหาสำคัญ สามารถสร้างแยกเป็นข้อ 1 และข้อ 2 (สูงสุดไม่เกิน 3 ข้อวินิจฉัยหลักที่สำคัญที่สุด) โดยคั่นแต่ละข้อด้วยบรรทัดว่าง 1 บรรทัด");
+            return sb.ToString();
+        }
+
+        private static string BuildRequestJson(string systemPrompt, string userPrompt, double temperature, int maxTokens) {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("{");
+            if (!string.IsNullOrEmpty(systemPrompt)) {
+                sb.Append("\"system_instruction\":{\"parts\":[{\"text\":\"");
+                sb.Append(SupabaseSyncClient.EscapeJson(systemPrompt));
+                sb.Append("\"}]},");
+            }
+            sb.Append("\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"");
+            sb.Append(SupabaseSyncClient.EscapeJson(userPrompt));
+            sb.Append("\"}]}],");
+            sb.Append("\"generationConfig\":{");
+            sb.Append("\"temperature\":" + temperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ",");
+            sb.Append("\"maxOutputTokens\":" + maxTokens.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            sb.Append("}}");
+            return sb.ToString();
+        }
+
+        private static string FormatWebError(WebException wex, string model) {
+            int statusCode = 0;
+            string errBody = "";
+            try {
+                HttpWebResponse errResp = wex.Response as HttpWebResponse;
+                if (errResp != null) {
+                    statusCode = (int)errResp.StatusCode;
+                    using (Stream s = errResp.GetResponseStream()) {
+                        if (s != null) {
+                            using (StreamReader sr = new StreamReader(s, Encoding.UTF8)) {
+                                errBody = sr.ReadToEnd();
+                            }
+                        }
+                    }
+                }
+            } catch {}
+
+            string apiMsg = ExtractJsonStringProperty(errBody, "message");
+            if (statusCode == 400 && !string.IsNullOrEmpty(apiMsg) && apiMsg.IndexOf("API key", StringComparison.OrdinalIgnoreCase) >= 0) {
+                return "API Key ไม่ถูกต้อง (HTTP 400): กรุณาตรวจสอบ Google Gemini API Key ในหน้าตั้งค่าอีกครั้ง\r\nรายละเอียด: " + apiMsg;
+            }
+            if (statusCode == 401 || statusCode == 403) {
+                return "สิทธิ์การใช้งาน API Key ไม่ผ่าน (HTTP " + statusCode + "): กรุณาตรวจสอบว่าเปิดใช้งาน Generative Language API และคีย์ถูกต้อง\r\nรายละเอียด: " + apiMsg;
+            }
+            if (statusCode == 404) {
+                return "ไม่พบโมเดล '" + model + "' (HTTP 404): กรุณาลองเปลี่ยนชื่อโมเดลเป็น gemini-2.5-flash ในหน้าตั้งค่า\r\nรายละเอียด: " + apiMsg;
+            }
+            if (statusCode == 429) {
+                return "ใช้งานเกินโควตาชั่วคราว (HTTP 429 Rate Limit): กรุณารอสัก 15-30 วินาทีแล้วลองใหม่ หรือสลับไปใช้โมเดล gemini-2.5-flash-lite\r\nรายละเอียด: " + apiMsg;
+            }
+            if (statusCode > 0) {
+                return "Google Gemini API ตอบกลับผิดพลาด (HTTP " + statusCode + "): " + (!string.IsNullOrEmpty(apiMsg) ? apiMsg : wex.Message);
+            }
+            return "ไม่สามารถเชื่อมต่อ Google Gemini API ได้ (ตรวจสอบอินเทอร์เน็ต/Proxy ของโรงพยาบาล): " + wex.Message;
+        }
+
+        public static string ExtractGeminiResponseText(string json) {
+            if (string.IsNullOrEmpty(json)) return "";
+            int candIdx = FindJsonPropertyValueStart(json, "candidates", 0);
+            if (candIdx < 0) return "";
+            int partsIdx = FindJsonPropertyValueStart(json, "parts", candIdx);
+            if (partsIdx < 0) return "";
+            int arrStart = json.IndexOf('[', partsIdx);
+            if (arrStart < 0) return "";
+
+            StringBuilder result = new StringBuilder();
+            int i = arrStart + 1;
+            int len = json.Length;
+            int arrayDepth = 1;
+
+            while (i < len && arrayDepth > 0) {
+                char c = json[i];
+                if (c == '"') {
+                    i = SkipJsonString(json, i);
+                    continue;
+                }
+                if (c == '[') {
+                    arrayDepth++;
+                    i++;
+                    continue;
+                }
+                if (c == ']') {
+                    arrayDepth--;
+                    i++;
+                    continue;
+                }
+                if (c == '{' && arrayDepth == 1) {
+                    int objEnd = FindMatchingBrace(json, i);
+                    if (objEnd < 0) break;
+                    string partObj = json.Substring(i, objEnd - i + 1);
+                    if (!IsThoughtPart(partObj)) {
+                        string txt = ExtractJsonStringProperty(partObj, "text");
+                        if (!string.IsNullOrEmpty(txt)) {
+                            if (result.Length > 0) result.Append("\n");
+                            result.Append(txt);
+                        }
+                    }
+                    i = objEnd + 1;
+                    continue;
+                }
+                i++;
+            }
+
+            return result.ToString().Trim();
+        }
+
+        private static bool IsThoughtPart(string partObj) {
+            int valIdx = FindJsonPropertyValueStart(partObj, "thought", 0);
+            if (valIdx < 0) return false;
+            int k = valIdx;
+            while (k < partObj.Length && char.IsWhiteSpace(partObj[k])) k++;
+            return (k + 4 <= partObj.Length && partObj.Substring(k, 4) == "true");
+        }
+
+        private static int FindJsonPropertyValueStart(string json, string propName, int startIndex) {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(propName)) return -1;
+            int len = json.Length;
+            int i = startIndex;
+            while (i < len) {
+                if (json[i] == '"') {
+                    int strStart = i + 1;
+                    int strEnd = SkipJsonString(json, i) - 1;
+                    if (strEnd < strStart) break;
+                    string key = json.Substring(strStart, strEnd - strStart);
+                    int next = strEnd + 1;
+                    while (next < len && char.IsWhiteSpace(json[next])) next++;
+                    if (next < len && json[next] == ':') {
+                        if (key == propName) {
+                            int valPos = next + 1;
+                            while (valPos < len && char.IsWhiteSpace(json[valPos])) valPos++;
+                            return valPos;
+                        }
+                        i = next + 1;
+                        continue;
+                    }
+                    i = strEnd + 1;
+                    continue;
+                }
+                i++;
+            }
+            return -1;
+        }
+
+        public static string ExtractJsonStringProperty(string json, string propName) {
+            int valPos = FindJsonPropertyValueStart(json, propName, 0);
+            if (valPos < 0 || valPos >= json.Length || json[valPos] != '"') return "";
+            int strEnd = SkipJsonString(json, valPos) - 1;
+            if (strEnd <= valPos) return "";
+            string raw = json.Substring(valPos + 1, strEnd - valPos - 1);
+            return SupabaseSyncClient.UnescapeJsonRaw(raw);
+        }
+
+        private static int SkipJsonString(string json, int quoteIndex) {
+            int i = quoteIndex + 1;
+            int len = json.Length;
+            while (i < len) {
+                char c = json[i];
+                if (c == '\\') {
+                    i += 2;
+                    continue;
+                }
+                if (c == '"') {
+                    return i + 1;
+                }
+                i++;
+            }
+            return len;
+        }
+
+        private static int FindMatchingBrace(string json, int openBraceIndex) {
+            int depth = 0;
+            int i = openBraceIndex;
+            int len = json.Length;
+            while (i < len) {
+                char c = json[i];
+                if (c == '"') {
+                    i = SkipJsonString(json, i);
+                    continue;
+                }
+                if (c == '{') depth++;
+                else if (c == '}') {
+                    depth--;
+                    if (depth == 0) return i;
+                }
+                i++;
+            }
+            return -1;
+        }
+
+        private static string SanitizeClinicalOutput(string raw) {
+            if (string.IsNullOrEmpty(raw)) return "";
+            string s = raw.Trim();
+            // Strip accidental markdown fences
+            if (s.StartsWith("```")) {
+                int firstNl = s.IndexOf('\n');
+                if (firstNl > 0) s = s.Substring(firstNl + 1);
+            }
+            if (s.EndsWith("```")) {
+                s = s.Substring(0, s.Length - 3);
+            }
+            // Strip accidental markdown bold markers and backslashes
+            s = s.Replace("**", "");
+            s = s.Replace("\\", "/");
+            s = BedNotesManager.NormalizeNewlines(s.Trim());
+            return s;
+        }
+    }
+
+    public class GeminiApiSettingsDialog : Form {
+        private ExpanderContext context;
+        private TextBox txtApiKey;
+        private CheckBox chkShowKey;
+        private ComboBox cmbModel;
+        private Label lblTestStatus;
+        private Button btnTest;
+        private Button btnSave;
+
+        public GeminiApiSettingsDialog(ExpanderContext ctx) {
+            this.context = ctx;
+            this.Text = "⚙️ ตั้งค่า Google Gemini API (ใช้งานเฉพาะเครื่องนี้)";
+            this.Size = new Size(560, 350);
+            this.StartPosition = FormStartPosition.CenterParent;
+            this.FormBorderStyle = FormBorderStyle.FixedDialog;
+            this.MaximizeBox = false;
+            this.MinimizeBox = false;
+            this.BackColor = Color.FromArgb(248, 250, 252);
+            this.Font = new Font("Leelawadee UI", 9.5f);
+            this.Icon = Program.GetAppIcon();
+
+            Panel pnlHeader = new Panel();
+            pnlHeader.Dock = DockStyle.Top;
+            pnlHeader.Height = 56;
+            pnlHeader.BackColor = Color.FromArgb(91, 33, 182);
+
+            Label lblHead = new Label();
+            lblHead.Text = "🤖 ตั้งค่า Google Gemini API (เฉพาะเครื่องนี้)";
+            lblHead.Font = new Font("Leelawadee UI", 12f, FontStyle.Bold);
+            lblHead.ForeColor = Color.White;
+            lblHead.Location = new Point(16, 8);
+            lblHead.AutoSize = true;
+            pnlHeader.Controls.Add(lblHead);
+
+            Label lblSub = new Label();
+            lblSub.Text = "🔒 คีย์จะถูกเก็บไว้เฉพาะไฟล์ expander_settings.ini บนเครื่องนี้เท่านั้น ไม่ส่งขึ้น Cloud หรือหน้าเว็บ";
+            lblSub.Font = new Font("Leelawadee UI", 8.5f);
+            lblSub.ForeColor = Color.FromArgb(221, 214, 254);
+            lblSub.Location = new Point(18, 33);
+            lblSub.AutoSize = true;
+            pnlHeader.Controls.Add(lblSub);
+            this.Controls.Add(pnlHeader);
+
+            Label lblKey = new Label();
+            lblKey.Text = "Google Gemini API Key (ขึ้นต้นด้วย AIza...):";
+            lblKey.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            lblKey.ForeColor = Color.FromArgb(30, 41, 59);
+            lblKey.Location = new Point(20, 72);
+            lblKey.AutoSize = true;
+            this.Controls.Add(lblKey);
+
+            txtApiKey = new TextBox();
+            txtApiKey.Location = new Point(20, 96);
+            txtApiKey.Size = new Size(500, 28);
+            txtApiKey.Font = new Font("Consolas", 10f);
+            txtApiKey.UseSystemPasswordChar = true;
+            txtApiKey.Text = (context != null) ? context.GeminiApiKey : "";
+            this.Controls.Add(txtApiKey);
+
+            chkShowKey = new CheckBox();
+            chkShowKey.Text = "แสดงรหัส API Key";
+            chkShowKey.Location = new Point(20, 129);
+            chkShowKey.AutoSize = true;
+            chkShowKey.ForeColor = Color.FromArgb(71, 85, 105);
+            chkShowKey.CheckedChanged += (s, e) => {
+                txtApiKey.UseSystemPasswordChar = !chkShowKey.Checked;
+            };
+            this.Controls.Add(chkShowKey);
+
+            LinkLabel lnkGetKey = new LinkLabel();
+            lnkGetKey.Text = "🔗 ขอคีย์ฟรีที่ Google AI Studio (aistudio.google.com)";
+            lnkGetKey.Location = new Point(215, 130);
+            lnkGetKey.AutoSize = true;
+            lnkGetKey.LinkColor = Color.FromArgb(79, 70, 229);
+            lnkGetKey.LinkClicked += (s, e) => {
+                try { Process.Start(new ProcessStartInfo("https://aistudio.google.com/apikey") { UseShellExecute = true }); } catch {}
+            };
+            this.Controls.Add(lnkGetKey);
+
+            Label lblModel = new Label();
+            lblModel.Text = "โมเดล Gemini ที่ใช้งาน (แนะนำ gemini-2.5-flash):";
+            lblModel.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            lblModel.ForeColor = Color.FromArgb(30, 41, 59);
+            lblModel.Location = new Point(20, 162);
+            lblModel.AutoSize = true;
+            this.Controls.Add(lblModel);
+
+            cmbModel = new ComboBox();
+            cmbModel.DropDownStyle = ComboBoxStyle.DropDown;
+            cmbModel.Location = new Point(20, 186);
+            cmbModel.Size = new Size(340, 28);
+            cmbModel.Font = new Font("Segoe UI", 9.5f);
+            cmbModel.Items.AddRange(GeminiNursingService.PresetModels);
+            string curModel = (context != null && !string.IsNullOrWhiteSpace(context.GeminiModel)) ? context.GeminiModel : GeminiNursingService.DefaultModel;
+            cmbModel.Text = curModel;
+            this.Controls.Add(cmbModel);
+
+            btnTest = new Button();
+            btnTest.Text = "🧪 ทดสอบเชื่อมต่อ";
+            btnTest.Location = new Point(372, 185);
+            btnTest.Size = new Size(148, 29);
+            btnTest.BackColor = Color.FromArgb(224, 231, 255);
+            btnTest.ForeColor = Color.FromArgb(55, 48, 163);
+            btnTest.FlatStyle = FlatStyle.Flat;
+            btnTest.FlatAppearance.BorderColor = Color.FromArgb(165, 180, 252);
+            btnTest.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            btnTest.Cursor = Cursors.Hand;
+            btnTest.Click += (s, e) => RunConnectionTest();
+            this.Controls.Add(btnTest);
+
+            lblTestStatus = new Label();
+            lblTestStatus.Text = "พร้อมบันทึกค่า — กด 'ทดสอบเชื่อมต่อ' เพื่อตรวจสอบคีย์ก่อนใช้งานได้ทันที";
+            lblTestStatus.Location = new Point(20, 224);
+            lblTestStatus.Size = new Size(500, 36);
+            lblTestStatus.ForeColor = Color.FromArgb(71, 85, 105);
+            lblTestStatus.Font = new Font("Leelawadee UI", 8.5f);
+            this.Controls.Add(lblTestStatus);
+
+            btnSave = new Button();
+            btnSave.Text = "💾 บันทึกค่า (เฉพาะเครื่องนี้)";
+            btnSave.Location = new Point(248, 268);
+            btnSave.Size = new Size(176, 34);
+            btnSave.BackColor = Color.FromArgb(91, 33, 182);
+            btnSave.ForeColor = Color.White;
+            btnSave.FlatStyle = FlatStyle.Flat;
+            btnSave.FlatAppearance.BorderSize = 0;
+            btnSave.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            btnSave.Cursor = Cursors.Hand;
+            btnSave.Click += (s, e) => {
+                if (context != null) {
+                    context.GeminiApiKey = txtApiKey.Text.Trim();
+                    string mdl = cmbModel.Text.Trim();
+                    context.GeminiModel = string.IsNullOrEmpty(mdl) ? GeminiNursingService.DefaultModel : mdl;
+                }
+                this.DialogResult = DialogResult.OK;
+                this.Close();
+            };
+            this.Controls.Add(btnSave);
+
+            Button btnCancel = new Button();
+            btnCancel.Text = "ยกเลิก";
+            btnCancel.Location = new Point(432, 268);
+            btnCancel.Size = new Size(88, 34);
+            btnCancel.BackColor = Color.White;
+            btnCancel.ForeColor = Color.FromArgb(51, 65, 85);
+            btnCancel.FlatStyle = FlatStyle.Flat;
+            btnCancel.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnCancel.Font = new Font("Leelawadee UI", 9.5f);
+            btnCancel.Cursor = Cursors.Hand;
+            btnCancel.Click += (s, e) => { this.DialogResult = DialogResult.Cancel; this.Close(); };
+            this.Controls.Add(btnCancel);
+        }
+
+        private void RunConnectionTest() {
+            string key = txtApiKey.Text.Trim();
+            string mdl = string.IsNullOrWhiteSpace(cmbModel.Text) ? GeminiNursingService.DefaultModel : cmbModel.Text.Trim();
+            if (string.IsNullOrEmpty(key)) {
+                lblTestStatus.ForeColor = Color.FromArgb(185, 28, 28);
+                lblTestStatus.Text = "⚠️ กรุณากรอก Google Gemini API Key ก่อนทดสอบครับ";
+                return;
+            }
+            btnTest.Enabled = false;
+            lblTestStatus.ForeColor = Color.FromArgb(30, 64, 175);
+            lblTestStatus.Text = "⏳ กำลังทดสอบเชื่อมต่อกับ Google Gemini (" + mdl + ")...";
+
+            ThreadPool.QueueUserWorkItem(_ => {
+                GeminiResult res = GeminiNursingService.TestConnection(key, mdl);
+                if (!this.IsDisposed && this.IsHandleCreated) {
+                    try {
+                        this.BeginInvoke(new MethodInvoker(() => {
+                            if (this.IsDisposed) return;
+                            btnTest.Enabled = true;
+                            if (res.Success) {
+                                lblTestStatus.ForeColor = Color.FromArgb(4, 120, 87);
+                                lblTestStatus.Text = string.Format("✅ เชื่อมต่อสำเร็จ! โมเดล {0} พร้อมใช้งาน ({1:0.0} วินาที)", mdl, res.ElapsedMs / 1000.0);
+                            } else {
+                                lblTestStatus.ForeColor = Color.FromArgb(185, 28, 28);
+                                lblTestStatus.Text = "❌ " + res.ErrorMessage;
+                            }
+                        }));
+                    } catch {}
+                }
+            });
+        }
+    }
+
+    public class AiNursingAssistantForm : Form {
+        private ExpanderContext context;
+        private int currentBed = 1;
+        private volatile bool isGenerating = false;
+
+        private Label lblKeyStatus;
+        private Button btnConfigKey;
+        private TextBox txtProblem;
+        private ComboBox cmbFormat;
+        private ComboBox cmbDetail;
+        private Button btnGenerate;
+        private Label lblResultStatus;
+        private TextBox txtResult;
+        private ComboBox cmbBedSelector;
+        private Button btnInsertBed;
+        private Button btnCopy;
+        private SplitContainer splitMain;
+
+        public AiNursingAssistantForm(ExpanderContext ctx) {
+            this.context = ctx;
+            InitializeUI();
+            RefreshApiKeyStatus();
+        }
+
+        private void InitializeUI() {
+            this.Text = "🤖 ผู้ช่วย AI สร้างแผนการพยาบาล (Google Gemini — เฉพาะเครื่องนี้)";
+            this.Size = new Size(960, 720);
+            this.MinimumSize = new Size(760, 580);
+            this.StartPosition = FormStartPosition.CenterScreen;
+            this.BackColor = Color.FromArgb(248, 250, 252);
+            this.Font = new Font("Leelawadee UI", 9.5f);
+            this.Icon = Program.GetAppIcon();
+
+            this.FormClosing += (s, e) => {
+                if (e.CloseReason == CloseReason.UserClosing) {
+                    e.Cancel = true;
+                    this.Hide();
+                }
+            };
+
+            // 1. Header Banner
+            Panel pnlHeader = new Panel();
+            pnlHeader.Dock = DockStyle.Top;
+            pnlHeader.Height = 64;
+            pnlHeader.BackColor = Color.FromArgb(91, 33, 182);
+
+            Label lblTitle = new Label();
+            lblTitle.Text = "🤖 ผู้ช่วย AI สร้างข้อวินิจฉัย กิจกรรม และประเมินผลการพยาบาล";
+            lblTitle.Font = new Font("Leelawadee UI", 13f, FontStyle.Bold);
+            lblTitle.ForeColor = Color.White;
+            lblTitle.Location = new Point(16, 9);
+            lblTitle.AutoSize = true;
+            pnlHeader.Controls.Add(lblTitle);
+
+            Label lblSub = new Label();
+            lblSub.Text = "Powered by Google Gemini API (ทำงานเฉพาะบนเครื่องนี้เท่านั้น ไม่แสดงบนเว็บ) • กด Ctrl+Enter เพื่อสั่งสร้างทันที";
+            lblSub.Font = new Font("Leelawadee UI", 8.75f);
+            lblSub.ForeColor = Color.FromArgb(221, 214, 254);
+            lblSub.Location = new Point(18, 37);
+            lblSub.AutoSize = true;
+            pnlHeader.Controls.Add(lblSub);
+
+            btnConfigKey = new Button();
+            btnConfigKey.Text = "⚙️ ตั้งค่า API Key";
+            btnConfigKey.Size = new Size(135, 34);
+            btnConfigKey.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnConfigKey.Location = new Point(pnlHeader.Width - 150, 15);
+            btnConfigKey.BackColor = Color.FromArgb(124, 58, 237);
+            btnConfigKey.ForeColor = Color.White;
+            btnConfigKey.FlatStyle = FlatStyle.Flat;
+            btnConfigKey.FlatAppearance.BorderColor = Color.FromArgb(196, 181, 253);
+            btnConfigKey.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            btnConfigKey.Cursor = Cursors.Hand;
+            btnConfigKey.Click += (s, e) => OpenApiSettings();
+            pnlHeader.Controls.Add(btnConfigKey);
+
+            lblKeyStatus = new Label();
+            lblKeyStatus.AutoSize = true;
+            lblKeyStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            lblKeyStatus.Font = new Font("Leelawadee UI", 8.5f, FontStyle.Bold);
+            lblKeyStatus.ForeColor = Color.FromArgb(254, 240, 138);
+            lblKeyStatus.Location = new Point(pnlHeader.Width - 335, 24);
+            pnlHeader.Controls.Add(lblKeyStatus);
+
+            pnlHeader.Resize += (s, e) => {
+                btnConfigKey.Location = new Point(pnlHeader.ClientSize.Width - btnConfigKey.Width - 14, 15);
+                lblKeyStatus.Location = new Point(btnConfigKey.Left - lblKeyStatus.Width - 12, 24);
+            };
+
+            // 2. PDPA Warning Banner
+            Panel pnlPdpa = new Panel();
+            pnlPdpa.Dock = DockStyle.Top;
+            pnlPdpa.Height = 30;
+            pnlPdpa.BackColor = Color.FromArgb(254, 243, 199);
+
+            Label lblPdpa = new Label();
+            lblPdpa.Text = "🛡️ ความปลอดภัยข้อมูลผู้ป่วย (PDPA): กรุณาระบุเฉพาะอาการ โรค สัญญาณชีพ หรือปัญหาผู้ป่วย — ห้ามระบุชื่อ-นามสกุล, HN หรือเลขบัตรประชาชน";
+            lblPdpa.Font = new Font("Leelawadee UI", 8.75f, FontStyle.Bold);
+            lblPdpa.ForeColor = Color.FromArgb(146, 64, 14);
+            lblPdpa.Location = new Point(16, 6);
+            lblPdpa.AutoSize = true;
+            pnlPdpa.Controls.Add(lblPdpa);
+
+            // 3. Bottom Action Bar
+            Panel pnlBottom = new Panel();
+            pnlBottom.Dock = DockStyle.Bottom;
+            pnlBottom.Height = 56;
+            pnlBottom.BackColor = Color.FromArgb(241, 245, 249);
+            pnlBottom.Padding = new Padding(14, 10, 14, 10);
+
+            Label lblBedPrompt = new Label();
+            lblBedPrompt.Text = "ปลายทาง:";
+            lblBedPrompt.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            lblBedPrompt.ForeColor = Color.FromArgb(51, 65, 85);
+            lblBedPrompt.Location = new Point(14, 17);
+            lblBedPrompt.AutoSize = true;
+            pnlBottom.Controls.Add(lblBedPrompt);
+
+            cmbBedSelector = new ComboBox();
+            cmbBedSelector.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbBedSelector.Location = new Point(82, 13);
+            cmbBedSelector.Size = new Size(110, 28);
+            cmbBedSelector.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            int maxBeds = (context != null) ? context.TotalBeds : 30;
+            for (int i = 1; i <= maxBeds; i++) {
+                cmbBedSelector.Items.Add(string.Format("เตียง {0:D2}", i));
+            }
+            if (cmbBedSelector.Items.Count > 0) cmbBedSelector.SelectedIndex = 0;
+            cmbBedSelector.SelectedIndexChanged += (s, e) => {
+                currentBed = cmbBedSelector.SelectedIndex + 1;
+                UpdateInsertButtonText();
+            };
+            pnlBottom.Controls.Add(cmbBedSelector);
+
+            btnInsertBed = new Button();
+            btnInsertBed.Text = "🛏️ แทรกลงเตียง 01";
+            btnInsertBed.Location = new Point(202, 10);
+            btnInsertBed.Size = new Size(165, 36);
+            btnInsertBed.BackColor = Color.FromArgb(13, 148, 136);
+            btnInsertBed.ForeColor = Color.White;
+            btnInsertBed.FlatStyle = FlatStyle.Flat;
+            btnInsertBed.FlatAppearance.BorderSize = 0;
+            btnInsertBed.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            btnInsertBed.Cursor = Cursors.Hand;
+            btnInsertBed.Click += (s, e) => InsertResultToBed();
+            pnlBottom.Controls.Add(btnInsertBed);
+
+            btnCopy = new Button();
+            btnCopy.Text = "📋 คัดลอก (e-PHIS)";
+            btnCopy.Location = new Point(376, 10);
+            btnCopy.Size = new Size(155, 36);
+            btnCopy.BackColor = Color.FromArgb(37, 99, 235);
+            btnCopy.ForeColor = Color.White;
+            btnCopy.FlatStyle = FlatStyle.Flat;
+            btnCopy.FlatAppearance.BorderSize = 0;
+            btnCopy.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            btnCopy.Cursor = Cursors.Hand;
+            btnCopy.Click += (s, e) => CopyResultToClipboard();
+            pnlBottom.Controls.Add(btnCopy);
+
+            Button btnClearAll = new Button();
+            btnClearAll.Text = "🧹 ล้างข้อความ";
+            btnClearAll.Location = new Point(540, 10);
+            btnClearAll.Size = new Size(115, 36);
+            btnClearAll.BackColor = Color.White;
+            btnClearAll.ForeColor = Color.FromArgb(71, 85, 105);
+            btnClearAll.FlatStyle = FlatStyle.Flat;
+            btnClearAll.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnClearAll.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            btnClearAll.Cursor = Cursors.Hand;
+            btnClearAll.Click += (s, e) => {
+                txtProblem.Clear();
+                txtResult.Clear();
+                lblResultStatus.Text = "ผลลัพธ์จาก AI จะแสดงที่นี่ — กรุณาตรวจทานและปรับให้ตรงกับผู้ป่วยจริงก่อนบันทึก";
+                txtProblem.Focus();
+            };
+            pnlBottom.Controls.Add(btnClearAll);
+
+            Button btnClose = new Button();
+            btnClose.Text = "ปิดหน้าต่าง";
+            btnClose.Size = new Size(95, 36);
+            btnClose.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnClose.Location = new Point(pnlBottom.Width - 110, 10);
+            btnClose.BackColor = Color.White;
+            btnClose.ForeColor = Color.FromArgb(51, 65, 85);
+            btnClose.FlatStyle = FlatStyle.Flat;
+            btnClose.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnClose.Font = new Font("Leelawadee UI", 9f);
+            btnClose.Cursor = Cursors.Hand;
+            btnClose.Click += (s, e) => this.Hide();
+            pnlBottom.Controls.Add(btnClose);
+
+            pnlBottom.Resize += (s, e) => {
+                btnClose.Location = new Point(pnlBottom.ClientSize.Width - btnClose.Width - 14, 10);
+            };
+
+            // 4. Main SplitContainer (Top: Patient Problem Input, Bottom: AI Result Output)
+            splitMain = new SplitContainer();
+            splitMain.Dock = DockStyle.Fill;
+            splitMain.Orientation = Orientation.Horizontal;
+            splitMain.SplitterWidth = 6;
+            splitMain.BackColor = Color.FromArgb(226, 232, 240);
+            splitMain.Panel1MinSize = 185;
+            splitMain.Panel2MinSize = 200;
+
+            // --- Panel 1: Problem Input ---
+            Panel pnlInputWrap = new Panel();
+            pnlInputWrap.Dock = DockStyle.Fill;
+            pnlInputWrap.BackColor = Color.FromArgb(248, 250, 252);
+            pnlInputWrap.Padding = new Padding(14, 8, 14, 8);
+
+            FlowLayoutPanel pnlExamples = new FlowLayoutPanel();
+            pnlExamples.Dock = DockStyle.Top;
+            pnlExamples.AutoSize = true;
+            pnlExamples.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            pnlExamples.WrapContents = true;
+            pnlExamples.Padding = new Padding(0, 0, 0, 4);
+
+            Label lblInputHead = new Label();
+            lblInputHead.Text = "1) พิมพ์ปัญหา/อาการผู้ป่วย:";
+            lblInputHead.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            lblInputHead.ForeColor = Color.FromArgb(30, 41, 59);
+            lblInputHead.AutoSize = true;
+            lblInputHead.Margin = new Padding(0, 4, 8, 2);
+            pnlExamples.Controls.Add(lblInputHead);
+
+            AddExampleChip(pnlExamples, "ตัวอย่าง: ปวดหลังผ่าตัด TKA", "ผู้ป่วยหลังผ่าตัด TKA วันที่ 1 บ่นปวดเข่ามาก Pain score 7/10 เข่าบวมตึงเล็กน้อย ยังไม่กล้างอเข่าหรือลงน้ำหนัก ไม่มีเลือดซึมผ้าก๊อซ");
+            AddExampleChip(pnlExamples, "ตัวอย่าง: ไข้สูง/สงสัยติดเชื้อ", "ผู้ป่วยมีไข้สูงหนาวสั่น T 38.9 °C, PR 112 /min, RR 24 /min, BP 96/60 mmHg อ่อนเพลีย ปัสสาวะออกน้อย");
+            AddExampleChip(pnlExamples, "ตัวอย่าง: ฟอกเลือด/น้ำเกิน", "ผู้ป่วย CKD ระยะสุดท้าย รอฟอกเลือด มีอาการเหนื่อยหอบ นอนราบไม่ได้ SpO2 93% ขาบวม 2+ มีเส้น AVF แขนซ้าย");
+            AddExampleChip(pnlExamples, "ตัวอย่าง: ฟื้นฟู Stroke", "ผู้ป่วยหลังเป็น Ischemic stroke อ่อนแรงซีกขวา เกร็งเล็กน้อย กลืนน้ำแล้วไอสำลัก ต้องการฝึกฟื้นฟูและป้องกันแผลกดทับ");
+
+            Panel pnlControls = new Panel();
+            pnlControls.Dock = DockStyle.Bottom;
+            pnlControls.Height = 42;
+            pnlControls.Padding = new Padding(0, 6, 0, 0);
+
+            Label lblFmt = new Label();
+            lblFmt.Text = "รูปแบบ:";
+            lblFmt.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            lblFmt.ForeColor = Color.FromArgb(51, 65, 85);
+            lblFmt.Location = new Point(0, 12);
+            lblFmt.AutoSize = true;
+            pnlControls.Controls.Add(lblFmt);
+
+            cmbFormat = new ComboBox();
+            cmbFormat.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbFormat.Location = new Point(54, 8);
+            cmbFormat.Size = new Size(255, 28);
+            cmbFormat.Font = new Font("Leelawadee UI", 9f);
+            cmbFormat.Items.AddRange(new object[] {
+                "Focus Charting (DAR) — รวม 1 ชุด",
+                "Focus Charting (DAR) — แยก 3 เวร (เช้า/บ่าย/ดึก)",
+                "แผนการพยาบาล NANDA-I / NIC / NOC"
+            });
+            cmbFormat.SelectedIndex = 0;
+            pnlControls.Controls.Add(cmbFormat);
+
+            Label lblDet = new Label();
+            lblDet.Text = "ความละเอียด:";
+            lblDet.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            lblDet.ForeColor = Color.FromArgb(51, 65, 85);
+            lblDet.Location = new Point(320, 12);
+            lblDet.AutoSize = true;
+            pnlControls.Controls.Add(lblDet);
+
+            cmbDetail = new ComboBox();
+            cmbDetail.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbDetail.Location = new Point(402, 8);
+            cmbDetail.Size = new Size(168, 28);
+            cmbDetail.Font = new Font("Leelawadee UI", 9f);
+            cmbDetail.Items.AddRange(new object[] {
+                "มาตรฐาน (แนะนำ)",
+                "กระชับสั้น (e-PHIS)",
+                "ละเอียดครบถ้วน"
+            });
+            cmbDetail.SelectedIndex = 0;
+            pnlControls.Controls.Add(cmbDetail);
+
+            btnGenerate = new Button();
+            btnGenerate.Text = "✨ ให้ AI สร้างแผนการพยาบาล";
+            btnGenerate.Size = new Size(215, 34);
+            btnGenerate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnGenerate.Location = new Point(pnlControls.Width - 215, 4);
+            btnGenerate.BackColor = Color.FromArgb(109, 40, 217);
+            btnGenerate.ForeColor = Color.White;
+            btnGenerate.FlatStyle = FlatStyle.Flat;
+            btnGenerate.FlatAppearance.BorderSize = 0;
+            btnGenerate.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            btnGenerate.Cursor = Cursors.Hand;
+            btnGenerate.Click += (s, e) => TriggerGenerate();
+            pnlControls.Controls.Add(btnGenerate);
+
+            pnlControls.Resize += (s, e) => {
+                btnGenerate.Location = new Point(Math.Max(580, pnlControls.ClientSize.Width - btnGenerate.Width), 4);
+            };
+
+            txtProblem = new TextBox();
+            txtProblem.Dock = DockStyle.Fill;
+            txtProblem.Multiline = true;
+            txtProblem.ScrollBars = ScrollBars.Vertical;
+            txtProblem.HideSelection = false;
+            txtProblem.Font = new Font("Leelawadee UI", 10.5f);
+            txtProblem.BackColor = Color.White;
+            txtProblem.ForeColor = Color.FromArgb(15, 23, 42);
+            txtProblem.KeyDown += (s, e) => {
+                if (e.Control && e.KeyCode == Keys.Enter) {
+                    e.SuppressKeyPress = true;
+                    TriggerGenerate();
+                }
+            };
+
+            pnlInputWrap.Controls.Add(txtProblem);
+            pnlInputWrap.Controls.Add(pnlControls);
+            pnlInputWrap.Controls.Add(pnlExamples);
+            pnlExamples.SendToBack();
+            pnlControls.SendToBack();
+            txtProblem.BringToFront();
+            splitMain.Panel1.Controls.Add(pnlInputWrap);
+
+            // --- Panel 2: AI Output Preview (Editable) ---
+            Panel pnlResultWrap = new Panel();
+            pnlResultWrap.Dock = DockStyle.Fill;
+            pnlResultWrap.BackColor = Color.White;
+            pnlResultWrap.Padding = new Padding(14, 8, 14, 10);
+
+            Panel pnlResHead = new Panel();
+            pnlResHead.Dock = DockStyle.Top;
+            pnlResHead.Height = 28;
+
+            Label lblResTitle = new Label();
+            lblResTitle.Text = "2) ผลลัพธ์จาก AI (แก้ไขได้โดยตรงก่อนบันทึก):";
+            lblResTitle.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            lblResTitle.ForeColor = Color.FromArgb(91, 33, 182);
+            lblResTitle.Location = new Point(0, 4);
+            lblResTitle.AutoSize = true;
+            pnlResHead.Controls.Add(lblResTitle);
+
+            lblResultStatus = new Label();
+            lblResultStatus.Text = "ผลลัพธ์จาก AI จะแสดงที่นี่ — กรุณาตรวจทานและปรับให้ตรงกับผู้ป่วยจริงก่อนบันทึก";
+            lblResultStatus.Font = new Font("Leelawadee UI", 8.5f);
+            lblResultStatus.ForeColor = Color.FromArgb(100, 116, 139);
+            lblResultStatus.Location = new Point(285, 5);
+            lblResultStatus.AutoSize = true;
+            pnlResHead.Controls.Add(lblResultStatus);
+
+            txtResult = new TextBox();
+            txtResult.Dock = DockStyle.Fill;
+            txtResult.Multiline = true;
+            txtResult.ScrollBars = ScrollBars.Vertical;
+            txtResult.HideSelection = false;
+            txtResult.Font = new Font("Leelawadee UI", 10.5f);
+            txtResult.BackColor = Color.FromArgb(250, 250, 255);
+            txtResult.ForeColor = Color.FromArgb(15, 23, 42);
+
+            pnlResultWrap.Controls.Add(txtResult);
+            pnlResultWrap.Controls.Add(pnlResHead);
+            pnlResHead.SendToBack();
+            txtResult.BringToFront();
+            splitMain.Panel2.Controls.Add(pnlResultWrap);
+
+            // Docking order
+            this.Controls.Add(splitMain);
+            this.Controls.Add(pnlBottom);
+            this.Controls.Add(pnlPdpa);
+            this.Controls.Add(pnlHeader);
+
+            this.Shown += (s, e) => SetSafeSplitterDistance(230);
+            this.Resize += (s, e) => {
+                if (this.WindowState != FormWindowState.Minimized) {
+                    SetSafeSplitterDistance(splitMain.SplitterDistance);
+                }
+            };
+        }
+
+        private void SetSafeSplitterDistance(int desired) {
+            if (splitMain == null || splitMain.Height <= 0) return;
+            int minD = splitMain.Panel1MinSize;
+            int maxD = splitMain.Height - splitMain.Panel2MinSize - splitMain.SplitterWidth;
+            if (maxD < minD) return;
+            int safe = Math.Max(minD, Math.Min(maxD, desired));
+            try { splitMain.SplitterDistance = safe; } catch {}
+        }
+
+        private void AddExampleChip(FlowLayoutPanel parent, string label, string sampleText) {
+            Button btn = new Button();
+            btn.Text = label;
+            btn.Font = new Font("Leelawadee UI", 8.25f);
+            btn.BackColor = Color.FromArgb(237, 233, 254);
+            btn.ForeColor = Color.FromArgb(91, 33, 182);
+            btn.FlatStyle = FlatStyle.Flat;
+            btn.FlatAppearance.BorderColor = Color.FromArgb(196, 181, 253);
+            btn.AutoSize = true;
+            btn.Height = 24;
+            btn.Margin = new Padding(2, 1, 2, 2);
+            btn.Cursor = Cursors.Hand;
+            btn.Click += (s, e) => {
+                txtProblem.Text = sampleText;
+                txtProblem.Focus();
+                txtProblem.SelectionStart = txtProblem.Text.Length;
+            };
+            parent.Controls.Add(btn);
+        }
+
+        private void RefreshApiKeyStatus() {
+            bool hasKey = (context != null && !string.IsNullOrWhiteSpace(context.GeminiApiKey));
+            string mdl = (context != null && !string.IsNullOrWhiteSpace(context.GeminiModel)) ? context.GeminiModel : GeminiNursingService.DefaultModel;
+            if (hasKey) {
+                lblKeyStatus.ForeColor = Color.FromArgb(167, 243, 208);
+                lblKeyStatus.Text = "✅ พร้อมใช้ (" + mdl + ")";
+            } else {
+                lblKeyStatus.ForeColor = Color.FromArgb(254, 240, 138);
+                lblKeyStatus.Text = "⚠️ ยังไม่ได้ใส่ Gemini API Key";
+            }
+            if (btnConfigKey != null) {
+                lblKeyStatus.Location = new Point(btnConfigKey.Left - lblKeyStatus.Width - 12, 24);
+            }
+        }
+
+        private void OpenApiSettings() {
+            using (GeminiApiSettingsDialog dlg = new GeminiApiSettingsDialog(context)) {
+                if (dlg.ShowDialog(this) == DialogResult.OK) {
+                    RefreshApiKeyStatus();
+                }
+            }
+        }
+
+        private void UpdateInsertButtonText() {
+            if (btnInsertBed != null) {
+                btnInsertBed.Text = string.Format("🛏️ แทรกลงเตียง {0:D2}", currentBed);
+            }
+        }
+
+        private void TriggerGenerate() {
+            if (isGenerating) return;
+
+            string apiKey = (context != null) ? context.GeminiApiKey : "";
+            string model = (context != null && !string.IsNullOrWhiteSpace(context.GeminiModel)) ? context.GeminiModel : GeminiNursingService.DefaultModel;
+            if (string.IsNullOrWhiteSpace(apiKey)) {
+                DialogResult dr = MessageBox.Show(
+                    "ยังไม่ได้ตั้งค่า Google Gemini API Key บนเครื่องนี้ครับ\n\nต้องการเปิดหน้าต่างตั้งค่าเพื่อใส่ API Key ตอนนี้เลยหรือไม่?",
+                    "ต้องตั้งค่า Gemini API Key",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information
+                );
+                if (dr == DialogResult.Yes) {
+                    OpenApiSettings();
+                }
+                return;
+            }
+
+            string problem = (txtProblem.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(problem)) {
+                MessageBox.Show("กรุณาพิมพ์อาการหรือปัญหาของผู้ป่วยก่อนครับ", "แจ้งเตือน", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtProblem.Focus();
+                return;
+            }
+
+            // PDPA / PII guard check
+            string phiWarning = GeminiNursingService.DetectPossiblePhiWarning(problem);
+            if (!string.IsNullOrEmpty(phiWarning)) {
+                DialogResult phiDr = MessageBox.Show(
+                    "ตรวจพบข้อมูลที่อาจระบุตัวตนผู้ป่วย: " + phiWarning + "\n\n" +
+                    "เพื่อความปลอดภัยตาม PDPA ไม่ควรส่งชื่อผู้ป่วย, HN หรือเลขบัตรประชาชนไปยัง AI\n\n" +
+                    "• กด [Yes] เพื่อให้ระบบตัดข้อมูลระบุตัวตนออกอัตโนมัติแล้วส่งต่อ\n" +
+                    "• กด [No] เพื่อกลับไปแก้ไขข้อความเอง",
+                    "คำเตือนความปลอดภัยข้อมูลผู้ป่วย (PDPA)",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning
+                );
+                if (phiDr == DialogResult.Yes) {
+                    problem = GeminiNursingService.StripPossiblePhi(problem);
+                    txtProblem.Text = problem;
+                } else {
+                    txtProblem.Focus();
+                    return;
+                }
+            }
+
+            int formatIdx = cmbFormat.SelectedIndex >= 0 ? cmbFormat.SelectedIndex : 0;
+            int detailIdx = cmbDetail.SelectedIndex >= 0 ? cmbDetail.SelectedIndex : 0;
+
+            isGenerating = true;
+            btnGenerate.Enabled = false;
+            btnGenerate.Text = "⏳ กำลังวิเคราะห์...";
+            lblResultStatus.ForeColor = Color.FromArgb(79, 70, 229);
+            lblResultStatus.Text = "⏳ กำลังส่งข้อมูลให้ Google Gemini (" + model + ") วิเคราะห์และร่างบันทึกทางการพยาบาล...";
+
+            ThreadPool.QueueUserWorkItem(_ => {
+                GeminiResult res = GeminiNursingService.GenerateNursingPlan(apiKey, model, problem, formatIdx, detailIdx);
+                if (!this.IsDisposed && this.IsHandleCreated) {
+                    try {
+                        this.BeginInvoke(new MethodInvoker(() => {
+                            if (this.IsDisposed) return;
+                            isGenerating = false;
+                            btnGenerate.Enabled = true;
+                            btnGenerate.Text = "✨ ให้ AI สร้างแผนการพยาบาล";
+
+                            if (res.Success) {
+                                txtResult.Text = res.Text;
+                                txtResult.SelectionStart = 0;
+                                txtResult.ScrollToCaret();
+                                lblResultStatus.ForeColor = Color.FromArgb(4, 120, 87);
+                                lblResultStatus.Text = string.Format("✅ สร้างเรียบร้อยด้วย {0} ({1:0.1} วินาที) — กรุณาตรวจทานก่อนบันทึก", model, res.ElapsedMs / 1000.0);
+                            } else {
+                                lblResultStatus.ForeColor = Color.FromArgb(185, 28, 28);
+                                lblResultStatus.Text = "❌ สร้างไม่สำเร็จ (ดูรายละเอียดในหน้าต่างแจ้งเตือน)";
+                                MessageBox.Show(res.ErrorMessage, "Google Gemini API", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            }
+                        }));
+                    } catch {}
+                }
+            });
+        }
+
+        private void InsertResultToBed() {
+            string text = (txtResult.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(text)) {
+                MessageBox.Show("ยังไม่มีข้อความผลลัพธ์จาก AI ให้แทรกลงเตียงครับ", "แจ้งเตือน", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (context != null) {
+                context.InsertToBedNote(currentBed, BedNotesManager.NormalizeNewlines(text), string.Format("แทรกแผนการพยาบาลจาก AI ลงเตียง {0:D2} เรียบร้อยแล้ว", currentBed));
+            }
+            this.Hide();
+        }
+
+        private void CopyResultToClipboard() {
+            string text = (txtResult.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(text)) {
+                MessageBox.Show("ยังไม่มีข้อความผลลัพธ์จาก AI ให้คัดลอกครับ", "แจ้งเตือน", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            try {
+                Clipboard.SetDataObject(BedNotesManager.NormalizeNewlines(text), true, 5, 50);
+                if (context != null) {
+                    context.ShowNotification("คัดลอกแผนการพยาบาลจาก AI ลงคลิปบอร์ดเรียบร้อยแล้ว");
+                }
+            } catch {}
+        }
+
+        public void ShowAndFocus(int bedNum = 1) {
+            int maxBeds = (context != null) ? context.TotalBeds : 30;
+            if (cmbBedSelector != null && cmbBedSelector.Items.Count != maxBeds) {
+                cmbBedSelector.Items.Clear();
+                for (int i = 1; i <= maxBeds; i++) {
+                    cmbBedSelector.Items.Add(string.Format("เตียง {0:D2}", i));
+                }
+            }
+            if (bedNum < 1 || bedNum > maxBeds) bedNum = 1;
+            currentBed = bedNum;
+            if (cmbBedSelector != null && bedNum - 1 < cmbBedSelector.Items.Count && cmbBedSelector.SelectedIndex != bedNum - 1) {
+                cmbBedSelector.SelectedIndex = bedNum - 1;
+            }
+            UpdateInsertButtonText();
+            RefreshApiKeyStatus();
+
+            this.Show();
+            this.WindowState = FormWindowState.Normal;
+            this.BringToFront();
+            this.Activate();
+            if (txtProblem != null) txtProblem.Focus();
+        }
     }
 
 }

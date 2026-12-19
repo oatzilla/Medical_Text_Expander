@@ -1,8 +1,8 @@
 {
-  "version": "2.2.7",
+  "version": "2.3.0",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
-  "releaseDate": "2026-12-10",
-  "release_date": "2026-12-10",
-  "changelog": "- ปรับปรุงฟอร์มใบนัดชั่วคราว (web/appointment.html, docs/appointment.html, templates/ใบนัดชั่วคราว.html): เพิ่มช่องพิมพ์รหัสหรือชื่อคลินิกย่อยแล้วกด Enter ได้ทันที (รองรับการค้นหาข้ามหน่วยตรวจอัตโนมัติ), ตั้งค่าเริ่มต้นห้องตรวจและคลินิกย่อยให้ปล่อยว่างไว้, และตั้งค่าขนาดพรีวิวเริ่มต้นเป็น 100% (ขนาดจริง A4)"
+  "releaseDate": "2026-12-19",
+  "release_date": "2026-12-19",
+  "changelog": "- เพิ่มระบบผู้ช่วย AI สร้างแผนการพยาบาลด้วย Google Gemini API เฉพาะบนโปรแกรม Desktop (Local-Only ไม่แสดงบนเว็บ): พิมพ์อาการ/ปัญหาผู้ป่วยแล้วสร้างข้อวินิจฉัย (Focus / NANDA-I), เป้าหมาย (Goal / NOC), กิจกรรมการพยาบาล (Action / NIC) และประเมินผล (Response) ได้ทั้งแบบ DAR รวม, DAR แยก 3 เวร และ NANDA-I/NIC/NOC\r\n- รองรับคีย์ลัด Alt+G (หรือ Ctrl+Shift+G), ปุ่ม [🤖 AI ช่วยร่าง DAR] บนแถบคีย์ด่วน/แถบด้านบน และเมนูคลิกขวา Tray Icon พร้อมปุ่มแทรกลงเตียง 1-60 และคัดลอกลงคลิปบอร์ดสำหรับ e-PHIS\r\n- ระบบความปลอดภัย PDPA และ API Key เฉพาะเครื่อง: เก็บ GeminiApiKey / GeminiModel ไว้เฉพาะใน expander_settings.ini บนเครื่องเท่านั้น (ไม่ซิงค์ขึ้น Cloud/เว็บ) พร้อมตัวแจ้งเตือนและตัดข้อมูลระบุตัวตน (ชื่อ/HN/เลขบัตร/เบอร์โทร) อัตโนมัติก่อนส่ง"
 }
