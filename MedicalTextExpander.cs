@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.3.1")]
+[assembly: System.Reflection.AssemblyVersion("2.3.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.2.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.2")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.3.1";
+        public const string DefaultVersion = "2.3.2";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -18355,12 +18355,13 @@ if (diff.TotalSeconds <= 0) {
 
             // 4. Main SplitContainer (Top: Patient Problem Input, Bottom: AI Result Output)
             splitMain = new SplitContainer();
-            splitMain.Dock = DockStyle.Fill;
+            splitMain.Size = new Size(920, 540);
             splitMain.Orientation = Orientation.Horizontal;
             splitMain.SplitterWidth = 6;
             splitMain.BackColor = Color.FromArgb(226, 232, 240);
-            splitMain.Panel1MinSize = 185;
-            splitMain.Panel2MinSize = 200;
+            splitMain.Panel1MinSize = 25;
+            splitMain.Panel2MinSize = 25;
+            splitMain.Dock = DockStyle.Fill;
 
             // --- Panel 1: Problem Input ---
             Panel pnlInputWrap = new Panel();
@@ -18532,12 +18533,27 @@ if (diff.TotalSeconds <= 0) {
         }
 
         private void SetSafeSplitterDistance(int desired) {
-            if (splitMain == null || splitMain.Height <= 0) return;
-            int minD = splitMain.Panel1MinSize;
-            int maxD = splitMain.Height - splitMain.Panel2MinSize - splitMain.SplitterWidth;
-            if (maxD < minD) return;
-            int safe = Math.Max(minD, Math.Min(maxD, desired));
-            try { splitMain.SplitterDistance = safe; } catch {}
+            if (splitMain == null || splitMain.IsDisposed) return;
+            int total = (splitMain.Orientation == Orientation.Horizontal) ? splitMain.Height : splitMain.Width;
+            if (total <= splitMain.SplitterWidth + 60) return;
+            try {
+                int targetMin1 = (total >= 440) ? 160 : Math.Max(25, total / 4);
+                int targetMin2 = (total >= 440) ? 180 : Math.Max(25, total / 4);
+                int maxD = total - targetMin2 - splitMain.SplitterWidth;
+                if (maxD < targetMin1) {
+                    targetMin1 = 25;
+                    targetMin2 = 25;
+                    maxD = total - targetMin2 - splitMain.SplitterWidth;
+                }
+                if (maxD < targetMin1) return;
+
+                splitMain.Panel1MinSize = 25;
+                splitMain.Panel2MinSize = 25;
+                int safe = Math.Max(targetMin1, Math.Min(maxD, desired));
+                splitMain.SplitterDistance = safe;
+                splitMain.Panel1MinSize = targetMin1;
+                splitMain.Panel2MinSize = targetMin2;
+            } catch {}
         }
 
         private void AddExampleChip(FlowLayoutPanel parent, string label, string sampleText) {

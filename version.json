@@ -1,8 +1,8 @@
 {
-  "version": "2.3.1",
+  "version": "2.3.2",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2026-12-19",
   "release_date": "2026-12-19",
-  "changelog": "- เพิ่มการซิงค์การตั้งค่า Google Gemini API Key และโมเดลผ่าน Supabase Cloud (Row 103 เฉพาะโปรแกรม Desktop — ไม่ส่งขึ้นหน้าเว็บ Web Portal) เพื่อให้เครื่องคอมพิวเตอร์ทุกเครื่องในวอร์ดดึงคีย์มาใช้งานได้อัตโนมัติพร้อมปุ่ม [☁️ ดึงคีย์จาก Cloud] และ [💾 บันทึก & ซิงค์ Cloud]\r\n- อัปเดตโมเดลเริ่มต้นเป็น gemini-3.5-flash-lite (พร้อมรายการโมเดล gemini-flash-lite-latest, gemini-3.1-flash-lite, gemini-3.5-flash) และรองรับคีย์ Google AI Studio ทั้งรูปแบบ AQ. และ AIza..."
+  "changelog": "- แก้ไขข้อผิดพลาด SplitterDistance must be between Panel1MinSize and Width - Panel2MinSize ขณะเปิดหน้าต่างผู้ช่วย AI (AiNursingAssistantForm) ด้วยการกำหนดค่า Panel1MinSize/Panel2MinSize แบบปลอดภัยใน SetSafeSplitterDistance ตามขนาดหน้าต่างจริง"
 }
