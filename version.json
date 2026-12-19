@@ -1,8 +1,8 @@
 {
-  "version": "2.3.3",
+  "version": "2.3.4",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2026-12-19",
   "release_date": "2026-12-19",
-  "changelog": "- แก้ไขปัญหา SplitterDistance must be between Panel1MinSize and Width - Panel2MinSize ในหน้าต่างผู้ช่วย AI (AiNursingAssistantForm) อย่างถาวร โดยถอด SplitContainer ออกและเปลี่ยนเป็น Panel + Splitter มาตรฐานที่รองรับทุกขนาดหน้าจอและ Windows DPI Scaling 100%-200%"
+  "changelog": "- อัปเกรดผู้ช่วย AI (Google Gemini) ให้สร้างข้อวินิจฉัยทางการพยาบาลได้หลายข้อครอบคลุมทุกปัญหาและภาวะเสี่ยงในครั้งเดียว (ค่าเริ่มต้น 3-5 ข้อ เรียงลำดับความเร่งด่วน พร้อมตัวเลือก 1 ข้อหลัก / 2-3 ข้อ / 4-6 ข้อรวมภาวะเสี่ยง), ขยาย maxOutputTokens เป็น 8,192 เพื่อไม่ให้ข้อความขาดกลางคัน และแสดงจำนวนข้อวินิจฉัยที่สร้างได้บนแถบสถานะ"
 }

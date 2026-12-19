@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.3.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.3.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.3.3")]
+[assembly: System.Reflection.AssemblyVersion("2.3.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.4.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.4")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.3.3";
+        public const string DefaultVersion = "2.3.4";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -17534,7 +17534,7 @@ if (diff.TotalSeconds <= 0) {
             return s.Trim();
         }
 
-        public static GeminiResult GenerateNursingPlan(string apiKey, string model, string patientProblem, int formatIndex, int detailIndex) {
+        public static GeminiResult GenerateNursingPlan(string apiKey, string model, string patientProblem, int formatIndex, int detailIndex, int diagCountIndex = 0) {
             Stopwatch sw = Stopwatch.StartNew();
             GeminiResult res = new GeminiResult();
 
@@ -17553,22 +17553,30 @@ if (diff.TotalSeconds <= 0) {
                 return res;
             }
 
-            string systemPrompt = BuildSystemPrompt(formatIndex, detailIndex);
-            string userPrompt = "ข้อมูลอาการ/ปัญหาผู้ป่วย:\n" + cleanProblem + "\n\nกรุณาร่างบันทึกทางการพยาบาลตามรูปแบบที่กำหนดอย่างถูกต้อง ครบถ้วน และพร้อมนำไปตรวจทานเพื่อใช้งานจริง";
+            string systemPrompt = BuildSystemPrompt(formatIndex, detailIndex, diagCountIndex);
+            string scopeInstruction = "กรุณาวิเคราะห์ปัญหาและภาวะเสี่ยงของผู้ป่วยอย่างรอบด้าน แล้วร่างข้อวินิจฉัยทางการพยาบาลแยกทีละข้อให้ครอบคลุมทุกปัญหาสำคัญที่พบ (เรียงตามลำดับความเร่งด่วน)";
+            if (diagCountIndex == 1) {
+                scopeInstruction = "กรุณาเลือกเฉพาะ 1 ข้อวินิจฉัยทางการพยาบาลหลักที่สำคัญและเร่งด่วนที่สุด แล้วร่างบันทึกตามรูปแบบที่กำหนด";
+            } else if (diagCountIndex == 2) {
+                scopeInstruction = "กรุณาร่างข้อวินิจฉัยทางการพยาบาล 2-3 ข้อหลักที่สำคัญที่สุด เรียงตามลำดับความเร่งด่วน";
+            } else if (diagCountIndex == 3) {
+                scopeInstruction = "กรุณาร่างข้อวินิจฉัยทางการพยาบาลอย่างละเอียด 4-6 ข้อ ให้ครอบคลุมทั้งปัญหาที่เกิดขึ้นจริงทั้งหมด (Actual) และภาวะแทรกซ้อน/ความเสี่ยงที่ต้องเฝ้าระวัง (Risk/Potential) เรียงตามลำดับความสำคัญ";
+            }
+            string userPrompt = "ข้อมูลอาการ/ปัญหาผู้ป่วย:\n" + cleanProblem + "\n\n" + scopeInstruction;
 
             try {
                 try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch {}
 
                 string url = "https://generativelanguage.googleapis.com/v1beta/models/" + Uri.EscapeDataString(mdl) + ":generateContent";
-                string payload = BuildRequestJson(systemPrompt, userPrompt, 0.3, 4096);
+                string payload = BuildRequestJson(systemPrompt, userPrompt, 0.3, 8192);
                 byte[] bodyBytes = Encoding.UTF8.GetBytes(payload);
 
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
                 req.Method = "POST";
                 req.ContentType = "application/json; charset=utf-8";
                 req.Headers["x-goog-api-key"] = key;
-                req.Timeout = 60000;
-                req.ReadWriteTimeout = 60000;
+                req.Timeout = 90000;
+                req.ReadWriteTimeout = 90000;
                 req.ContentLength = bodyBytes.Length;
 
                 using (Stream reqStream = req.GetRequestStream()) {
@@ -17667,9 +17675,9 @@ if (diff.TotalSeconds <= 0) {
             }
         }
 
-        private static string BuildSystemPrompt(int formatIndex, int detailIndex) {
+        private static string BuildSystemPrompt(int formatIndex, int detailIndex, int diagCountIndex) {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("คุณคือพยาบาลวิชาชีพชำนาญการประจำหอผู้ป่วยในโรงพยาบาลไทย ทำหน้าที่ช่วยร่างบันทึกทางการพยาบาลอย่างถูกต้องตามหลักวิชาการพยาบาลและมาตรฐานสากล (Focus Charting DAR / NANDA-I / NIC / NOC)");
+            sb.AppendLine("คุณคือพยาบาลวิชาชีพชำนาญการประจำหอผู้ป่วยในโรงพยาบาลไทย ทำหน้าที่ช่วยร่างแผนการพยาบาลและบันทึกทางการพยาบาลอย่างถูกต้องตามหลักวิชาการพยาบาลและมาตรฐานสากล (Focus Charting DAR / NANDA-I / NIC / NOC)");
             sb.AppendLine();
             sb.AppendLine("กฎบังคับที่ต้องปฏิบัติอย่างเคร่งครัด:");
             sb.AppendLine("1. เขียนเป็นภาษาไทยทางการแพทย์-การพยาบาลที่กระชับ เป็นมืออาชีพ และใช้ศัพท์ทางการแพทย์ภาษาอังกฤษในวงเล็บเฉพาะคำมาตรฐาน");
@@ -17679,19 +17687,38 @@ if (diff.TotalSeconds <= 0) {
             sb.AppendLine("5. ไม่ต้องเขียนคำทักทาย คำนำ หรือคำลงท้าย ให้แสดงเฉพาะเนื้อหาบันทึกการพยาบาลที่พร้อมใช้งานทันที");
 
             if (detailIndex == 1) {
-                sb.AppendLine("6. ระดับความละเอียด: กระชับสั้น เน้นใจความสำคัญ 4-6 ข้อต่อหัวข้อ เหมาะสำหรับบันทึกด่วนใน e-PHIS");
+                sb.AppendLine("6. ระดับความละเอียดต่อข้อวินิจฉัย: กระชับสั้น เน้นใจความสำคัญ 3-5 ข้อต่อหัวข้อ เหมาะสำหรับบันทึกด่วนใน e-PHIS");
             } else if (detailIndex == 2) {
-                sb.AppendLine("6. ระดับความละเอียด: ละเอียดครบถ้วน ครอบคลุมการประเมิน การปฏิบัติการพยาบาล การให้ยา/หัตถการตามแผน การเฝ้าระวังภาวะแทรกซ้อน และการให้ความรู้ผู้ป่วย/ญาติ");
+                sb.AppendLine("6. ระดับความละเอียดต่อข้อวินิจฉัย: ละเอียดครบถ้วน ครอบคลุมการประเมิน การปฏิบัติการพยาบาล การให้ยา/หัตถการตามแผน การเฝ้าระวังภาวะแทรกซ้อน และการให้ความรู้ผู้ป่วย/ญาติ");
             } else {
-                sb.AppendLine("6. ระดับความละเอียด: มาตรฐานหอผู้ป่วย ครอบคลุมชัดเจน 6-8 ข้อ อ่านง่ายนำไปใช้ได้จริง");
+                sb.AppendLine("6. ระดับความละเอียดต่อข้อวินิจฉัย: มาตรฐานหอผู้ป่วย ครอบคลุมชัดเจน 5-7 ข้อ อ่านง่ายนำไปใช้ได้จริง");
+            }
+
+            if (diagCountIndex == 1) {
+                sb.AppendLine("7. จำนวนข้อวินิจฉัย: สร้างเฉพาะ 1 ข้อวินิจฉัยหลักที่สำคัญและเร่งด่วนที่สุดเท่านั้น");
+            } else if (diagCountIndex == 2) {
+                sb.AppendLine("7. จำนวนข้อวินิจฉัย: ต้องสร้างแยกเป็น 2-3 ข้อวินิจฉัยทางการพยาบาลสำคัญที่ครอบคลุมอาการหลัก เรียงตามลำดับความเร่งด่วน (ห้ามยุบรวมหลายปัญหาไว้ในข้อเดียว)");
+            } else if (diagCountIndex == 3) {
+                sb.AppendLine("7. จำนวนข้อวินิจฉัย: ต้องสร้างแยกเป็น 4-6 ข้อวินิจฉัยทางการพยาบาลอย่างครอบคลุม ทั้งปัญหาที่เกิดขึ้นจริงทั้งหมด (Actual Diagnoses) และภาวะเสี่ยง/ภาวะแทรกซ้อนที่ต้องเฝ้าระวัง (Risk/Potential Diagnoses เช่น การติดเชื้อ ภาวะช็อก พลัดตกหกล้ม แผลกดทับ สำลัก DVT สมดุลสารน้ำ-เกลือแร่ การเคลื่อนไหว การพร่องความรู้/วิตกกังวล) เรียงตามลำดับความเร่งด่วน ห้ามยุบรวมหลายปัญหาไว้ในข้อเดียว");
+            } else {
+                sb.AppendLine("7. จำนวนข้อวินิจฉัย: ต้องวิเคราะห์ปัญหาผู้ป่วยแบบองค์รวมและสร้างแยกเป็นหลายข้อวินิจฉัยให้ครอบคลุมทุกปัญหาและภาวะเสี่ยงสำคัญที่เกี่ยวข้องกับเคสนี้ (โดยทั่วไป 3-5 ข้อวินิจฉัย หรือตามความเหมาะสมของอาการ) เรียงตามลำดับความเร่งด่วนทางคลินิก (ABC/Hemodynamic -> ปวด/ติดเชื้อ/ภาวะแทรกซ้อนเฉียบพลัน -> ความปลอดภัย/การเคลื่อนไหว/ฟื้นฟู/การดูแลตนเอง/ความรู้) ห้ามยุบรวมหลายปัญหาไว้ในข้อเดียว");
             }
 
             sb.AppendLine();
+            bool multiDiag = (diagCountIndex != 1);
+            if (multiDiag) {
+                sb.AppendLine("โครงสร้างการแบ่งหลายข้อวินิจฉัย (บังคับใช้กับทุกข้อ):");
+                sb.AppendLine("- ขึ้นต้นแต่ละข้อวินิจฉัยด้วยบรรทัดหัวข้อ: [ข้อวินิจฉัยที่ 1], [ข้อวินิจฉัยที่ 2], [ข้อวินิจฉัยที่ 3], ... ตามลำดับ");
+                sb.AppendLine("- คั่นระหว่างแต่ละข้อวินิจฉัยด้วยบรรทัดว่างและเส้นคั่น: ----------------------------------------");
+                sb.AppendLine();
+            }
+
             if (formatIndex == 1) {
-                sb.AppendLine("รูปแบบผลลัพธ์ที่ต้องใช้ (Focus Charting DAR แยก 3 เวร):");
-                sb.AppendLine("Focus: [ระบุข้อวินิจฉัยทางการพยาบาลที่ตรงกับปัญหาผู้ป่วย]");
+                sb.AppendLine("รูปแบบผลลัพธ์ของแต่ละข้อวินิจฉัย (Focus Charting DAR แยก 3 เวร):");
+                if (multiDiag) sb.AppendLine("[ข้อวินิจฉัยที่ 1]");
+                sb.AppendLine("Focus: [ระบุข้อวินิจฉัยทางการพยาบาลเป็นภาษาไทย พร้อมชื่อภาษาอังกฤษในวงเล็บ]");
                 sb.AppendLine("Goal: [ระบุเป้าหมายและเกณฑ์การประเมินผลที่วัดได้ชัดเจน]");
-                sb.AppendLine("Data: [สรุปข้อมูลสนับสนุนจากอาการ/ปัญหาที่ได้รับ และเว้น ... สำหรับค่า V/S ที่ไม่ได้ระบุ]");
+                sb.AppendLine("Data: [สรุปข้อมูลสนับสนุนที่เกี่ยวข้องกับข้อวินิจฉัยนี้ และเว้น ... สำหรับค่า V/S ที่ไม่ได้ระบุ]");
                 sb.AppendLine("Action:");
                 sb.AppendLine("[☀️ เวรเช้า]");
                 sb.AppendLine("- ...");
@@ -17701,7 +17728,8 @@ if (diff.TotalSeconds <= 0) {
                 sb.AppendLine("- ...");
                 sb.AppendLine("Response: [ระบุการประเมินผลการพยาบาลและผลลัพธ์หลังให้การพยาบาล เว้น ... สำหรับค่าที่วัดจริง]");
             } else if (formatIndex == 2) {
-                sb.AppendLine("รูปแบบผลลัพธ์ที่ต้องใช้ (แผนการพยาบาลมาตรฐาน NANDA-I / NIC / NOC):");
+                sb.AppendLine("รูปแบบผลลัพธ์ของแต่ละข้อวินิจฉัย (แผนการพยาบาลมาตรฐาน NANDA-I / NIC / NOC):");
+                if (multiDiag) sb.AppendLine("[ข้อวินิจฉัยที่ 1]");
                 sb.AppendLine("ข้อวินิจฉัยทางการพยาบาล (NANDA-I): [ระบุข้อวินิจฉัยภาษาไทยและภาษาอังกฤษพร้อมรหัส NANDA-I หากทราบ]");
                 sb.AppendLine("ข้อมูลสนับสนุน (Defining Characteristics / Risk Factors):");
                 sb.AppendLine("- ...");
@@ -17712,17 +17740,16 @@ if (diff.TotalSeconds <= 0) {
                 sb.AppendLine("การประเมินผลการพยาบาล (Evaluation / Response):");
                 sb.AppendLine("- ...");
             } else {
-                sb.AppendLine("รูปแบบผลลัพธ์ที่ต้องใช้ (Focus Charting DAR มาตรฐาน):");
-                sb.AppendLine("Focus: [ระบุข้อวินิจฉัยทางการพยาบาลที่ตรงกับปัญหาผู้ป่วย]");
+                sb.AppendLine("รูปแบบผลลัพธ์ของแต่ละข้อวินิจฉัย (Focus Charting DAR มาตรฐาน):");
+                if (multiDiag) sb.AppendLine("[ข้อวินิจฉัยที่ 1]");
+                sb.AppendLine("Focus: [ระบุข้อวินิจฉัยทางการพยาบาลเป็นภาษาไทย พร้อมชื่อภาษาอังกฤษในวงเล็บ]");
                 sb.AppendLine("Goal: [ระบุเป้าหมายและเกณฑ์การประเมินผลที่วัดได้ชัดเจน]");
-                sb.AppendLine("Data: [สรุปข้อมูลสนับสนุนจากอาการ/ปัญหาที่ได้รับ และเว้น ... สำหรับค่า V/S ที่ไม่ได้ระบุ]");
+                sb.AppendLine("Data: [สรุปข้อมูลสนับสนุนที่เกี่ยวข้องกับข้อวินิจฉัยนี้ และเว้น ... สำหรับค่า V/S ที่ไม่ได้ระบุ]");
                 sb.AppendLine("Action:");
                 sb.AppendLine("- ...");
                 sb.AppendLine("Response: [ระบุการประเมินผลการพยาบาลและผลลัพธ์หลังให้การพยาบาล เว้น ... สำหรับค่าที่วัดจริง]");
             }
 
-            sb.AppendLine();
-            sb.AppendLine("หากปัญหาผู้ป่วยมีมากกว่า 1 ปัญหาสำคัญ สามารถสร้างแยกเป็นข้อ 1 และข้อ 2 (สูงสุดไม่เกิน 3 ข้อวินิจฉัยหลักที่สำคัญที่สุด) โดยคั่นแต่ละข้อด้วยบรรทัดว่าง 1 บรรทัด");
             return sb.ToString();
         }
 
@@ -18166,6 +18193,7 @@ if (diff.TotalSeconds <= 0) {
         private Button btnConfigKey;
         private TextBox txtProblem;
         private ComboBox cmbFormat;
+        private ComboBox cmbDiagCount;
         private ComboBox cmbDetail;
         private Button btnGenerate;
         private Label lblResultStatus;
@@ -18185,10 +18213,10 @@ if (diff.TotalSeconds <= 0) {
             this.SuspendLayout();
             this.Text = "🤖 ผู้ช่วย AI สร้างแผนการพยาบาล (Google Gemini — เฉพาะเครื่องนี้)";
             Rectangle wa = (Screen.PrimaryScreen != null) ? Screen.PrimaryScreen.WorkingArea : new Rectangle(0, 0, 1280, 720);
-            int initW = Math.Min(960, Math.Max(740, wa.Width - 40));
+            int initW = Math.Min(960, Math.Max(760, wa.Width - 40));
             int initH = Math.Min(700, Math.Max(540, wa.Height - 40));
             this.Size = new Size(initW, initH);
-            this.MinimumSize = new Size(Math.Min(740, initW), Math.Min(500, initH));
+            this.MinimumSize = new Size(Math.Min(760, initW), Math.Min(520, initH));
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Color.FromArgb(248, 250, 252);
             this.Font = new Font("Leelawadee UI", 9.5f);
@@ -18360,7 +18388,7 @@ if (diff.TotalSeconds <= 0) {
             // 4. Top Input Panel + Draggable Splitter + Bottom Result Panel (no SplitContainer to prevent .NET 4.8 DPI/SplitterDistance crash)
             pnlInputWrap = new Panel();
             pnlInputWrap.Dock = DockStyle.Top;
-            pnlInputWrap.Height = Math.Max(195, Math.Min(235, initH / 3));
+            pnlInputWrap.Height = Math.Max(225, Math.Min(260, (int)(initH * 0.37)));
             pnlInputWrap.BackColor = Color.FromArgb(248, 250, 252);
             pnlInputWrap.Padding = new Padding(14, 8, 14, 8);
 
@@ -18386,43 +18414,65 @@ if (diff.TotalSeconds <= 0) {
 
             Panel pnlControls = new Panel();
             pnlControls.Dock = DockStyle.Bottom;
-            pnlControls.Height = 42;
+            pnlControls.Height = 76;
             pnlControls.Padding = new Padding(0, 6, 0, 0);
 
             Label lblFmt = new Label();
             lblFmt.Text = "รูปแบบ:";
-            lblFmt.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            lblFmt.Font = new Font("Leelawadee UI", 8.75f, FontStyle.Bold);
             lblFmt.ForeColor = Color.FromArgb(51, 65, 85);
-            lblFmt.Location = new Point(0, 12);
+            lblFmt.Location = new Point(0, 10);
             lblFmt.AutoSize = true;
             pnlControls.Controls.Add(lblFmt);
 
             cmbFormat = new ComboBox();
             cmbFormat.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbFormat.Location = new Point(54, 8);
-            cmbFormat.Size = new Size(255, 28);
-            cmbFormat.Font = new Font("Leelawadee UI", 9f);
+            cmbFormat.Location = new Point(46, 6);
+            cmbFormat.Size = new Size(195, 26);
+            cmbFormat.Font = new Font("Leelawadee UI", 8.75f);
             cmbFormat.Items.AddRange(new object[] {
                 "Focus Charting (DAR) — รวม 1 ชุด",
-                "Focus Charting (DAR) — แยก 3 เวร (เช้า/บ่าย/ดึก)",
+                "Focus Charting (DAR) — แยก 3 เวร",
                 "แผนการพยาบาล NANDA-I / NIC / NOC"
             });
             cmbFormat.SelectedIndex = 0;
             pnlControls.Controls.Add(cmbFormat);
 
+            Label lblCount = new Label();
+            lblCount.Text = "จำนวนข้อ:";
+            lblCount.Font = new Font("Leelawadee UI", 8.75f, FontStyle.Bold);
+            lblCount.ForeColor = Color.FromArgb(51, 65, 85);
+            lblCount.Location = new Point(249, 10);
+            lblCount.AutoSize = true;
+            pnlControls.Controls.Add(lblCount);
+
+            cmbDiagCount = new ComboBox();
+            cmbDiagCount.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbDiagCount.Location = new Point(307, 6);
+            cmbDiagCount.Size = new Size(200, 26);
+            cmbDiagCount.Font = new Font("Leelawadee UI", 8.75f);
+            cmbDiagCount.Items.AddRange(new object[] {
+                "ครอบคลุมทุกปัญหา (3-5 ข้อ — แนะนำ)",
+                "เฉพาะ 1 ข้อหลัก (สำคัญที่สุด)",
+                "2-3 ข้อวินิจฉัยสำคัญ",
+                "ครอบคลุมทั้งหมด + ภาวะเสี่ยง (4-6 ข้อ)"
+            });
+            cmbDiagCount.SelectedIndex = 0;
+            pnlControls.Controls.Add(cmbDiagCount);
+
             Label lblDet = new Label();
             lblDet.Text = "ความละเอียด:";
-            lblDet.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            lblDet.Font = new Font("Leelawadee UI", 8.75f, FontStyle.Bold);
             lblDet.ForeColor = Color.FromArgb(51, 65, 85);
-            lblDet.Location = new Point(320, 12);
+            lblDet.Location = new Point(515, 10);
             lblDet.AutoSize = true;
             pnlControls.Controls.Add(lblDet);
 
             cmbDetail = new ComboBox();
             cmbDetail.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbDetail.Location = new Point(402, 8);
-            cmbDetail.Size = new Size(168, 28);
-            cmbDetail.Font = new Font("Leelawadee UI", 9f);
+            cmbDetail.Location = new Point(585, 6);
+            cmbDetail.Size = new Size(120, 26);
+            cmbDetail.Font = new Font("Leelawadee UI", 8.75f);
             cmbDetail.Items.AddRange(new object[] {
                 "มาตรฐาน (แนะนำ)",
                 "กระชับสั้น (e-PHIS)",
@@ -18431,11 +18481,19 @@ if (diff.TotalSeconds <= 0) {
             cmbDetail.SelectedIndex = 0;
             pnlControls.Controls.Add(cmbDetail);
 
+            Label lblCtrlHint = new Label();
+            lblCtrlHint.Text = "💡 พิมพ์ได้หลายอาการ/โรคพร้อมกัน AI จะแยกข้อวินิจฉัยครบทุกปัญหาตามลำดับความเร่งด่วน (Ctrl+Enter)";
+            lblCtrlHint.Font = new Font("Leelawadee UI", 8.25f);
+            lblCtrlHint.ForeColor = Color.FromArgb(100, 116, 139);
+            lblCtrlHint.Location = new Point(0, 48);
+            lblCtrlHint.AutoSize = true;
+            pnlControls.Controls.Add(lblCtrlHint);
+
             btnGenerate = new Button();
             btnGenerate.Text = "✨ ให้ AI สร้างแผนการพยาบาล";
-            btnGenerate.Size = new Size(215, 34);
+            btnGenerate.Size = new Size(220, 34);
             btnGenerate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnGenerate.Location = new Point(pnlControls.Width - 215, 4);
+            btnGenerate.Location = new Point(pnlControls.Width - 220, 39);
             btnGenerate.BackColor = Color.FromArgb(109, 40, 217);
             btnGenerate.ForeColor = Color.White;
             btnGenerate.FlatStyle = FlatStyle.Flat;
@@ -18446,7 +18504,7 @@ if (diff.TotalSeconds <= 0) {
             pnlControls.Controls.Add(btnGenerate);
 
             pnlControls.Resize += (s, e) => {
-                btnGenerate.Location = new Point(Math.Max(580, pnlControls.ClientSize.Width - btnGenerate.Width), 4);
+                btnGenerate.Location = new Point(Math.Max(0, pnlControls.ClientSize.Width - btnGenerate.Width), 39);
             };
 
             txtProblem = new TextBox();
@@ -18637,16 +18695,17 @@ if (diff.TotalSeconds <= 0) {
             }
 
             int formatIdx = cmbFormat.SelectedIndex >= 0 ? cmbFormat.SelectedIndex : 0;
+            int diagCountIdx = (cmbDiagCount != null && cmbDiagCount.SelectedIndex >= 0) ? cmbDiagCount.SelectedIndex : 0;
             int detailIdx = cmbDetail.SelectedIndex >= 0 ? cmbDetail.SelectedIndex : 0;
 
             isGenerating = true;
             btnGenerate.Enabled = false;
             btnGenerate.Text = "⏳ กำลังวิเคราะห์...";
             lblResultStatus.ForeColor = Color.FromArgb(79, 70, 229);
-            lblResultStatus.Text = "⏳ กำลังส่งข้อมูลให้ Google Gemini (" + model + ") วิเคราะห์และร่างบันทึกทางการพยาบาล...";
+            lblResultStatus.Text = "⏳ กำลังส่งข้อมูลให้ Google Gemini (" + model + ") วิเคราะห์และร่างข้อวินิจฉัยทางการพยาบาล...";
 
             ThreadPool.QueueUserWorkItem(_ => {
-                GeminiResult res = GeminiNursingService.GenerateNursingPlan(apiKey, model, problem, formatIdx, detailIdx);
+                GeminiResult res = GeminiNursingService.GenerateNursingPlan(apiKey, model, problem, formatIdx, detailIdx, diagCountIdx);
                 if (!this.IsDisposed && this.IsHandleCreated) {
                     try {
                         this.BeginInvoke(new MethodInvoker(() => {
@@ -18659,8 +18718,13 @@ if (diff.TotalSeconds <= 0) {
                                 txtResult.Text = res.Text;
                                 txtResult.SelectionStart = 0;
                                 txtResult.ScrollToCaret();
+                                int diagCount = CountGeneratedDiagnoses(res.Text);
                                 lblResultStatus.ForeColor = Color.FromArgb(4, 120, 87);
-                                lblResultStatus.Text = string.Format("✅ สร้างเรียบร้อยด้วย {0} ({1:0.1} วินาที) — กรุณาตรวจทานก่อนบันทึก", model, res.ElapsedMs / 1000.0);
+                                if (diagCount > 0) {
+                                    lblResultStatus.Text = string.Format("✅ สร้างเรียบร้อย {0} ข้อวินิจฉัย ด้วย {1} ({2:0.1} วินาที) — กรุณาตรวจทานก่อนบันทึก", diagCount, model, res.ElapsedMs / 1000.0);
+                                } else {
+                                    lblResultStatus.Text = string.Format("✅ สร้างเรียบร้อยด้วย {0} ({1:0.1} วินาที) — กรุณาตรวจทานก่อนบันทึก", model, res.ElapsedMs / 1000.0);
+                                }
                             } else {
                                 lblResultStatus.ForeColor = Color.FromArgb(185, 28, 28);
                                 lblResultStatus.Text = "❌ สร้างไม่สำเร็จ (ดูรายละเอียดในหน้าต่างแจ้งเตือน)";
@@ -18670,6 +18734,16 @@ if (diff.TotalSeconds <= 0) {
                     } catch {}
                 }
             });
+        }
+
+        private static int CountGeneratedDiagnoses(string text) {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int count = Regex.Matches(text, @"(?m)^\[ข้อวินิจฉัยที่\s*\d+\]").Count;
+            if (count > 0) return count;
+            count = Regex.Matches(text, @"(?m)^Focus\s*:").Count;
+            if (count > 0) return count;
+            count = Regex.Matches(text, @"(?m)^ข้อวินิจฉัยทางการพยาบาล").Count;
+            return count;
         }
 
         private void InsertResultToBed() {
