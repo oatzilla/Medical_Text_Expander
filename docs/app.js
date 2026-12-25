@@ -3889,7 +3889,7 @@ async function initClinicalTemplates() {
   // 2. Fallback to templates.json if cloud fetch was not possible
   if (!loaded) {
     try {
-      const res = await fetch('templates.json?v=2.2.0');
+      const res = await fetch('templates.json?v=2.3.5');
       if (!res.ok) throw new Error('Cannot load templates.json');
       templateCategories = await res.json();
       if (Array.isArray(templateCategories)) {

@@ -1,8 +1,8 @@
 {
-  "version": "2.3.4",
+  "version": "2.3.5",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
-  "releaseDate": "2026-12-19",
-  "release_date": "2026-12-19",
-  "changelog": "- อัปเกรดผู้ช่วย AI (Google Gemini) ให้สร้างข้อวินิจฉัยทางการพยาบาลได้หลายข้อครอบคลุมทุกปัญหาและภาวะเสี่ยงในครั้งเดียว (ค่าเริ่มต้น 3-5 ข้อ เรียงลำดับความเร่งด่วน พร้อมตัวเลือก 1 ข้อหลัก / 2-3 ข้อ / 4-6 ข้อรวมภาวะเสี่ยง), ขยาย maxOutputTokens เป็น 8,192 เพื่อไม่ให้ข้อความขาดกลางคัน และแสดงจำนวนข้อวินิจฉัยที่สร้างได้บนแถบสถานะ"
+  "releaseDate": "2026-12-25",
+  "release_date": "2026-12-25",
+  "changelog": "- ปรับกิจกรรมการพยาบาลด้านการดูแลแผลให้สอดคล้องกับแนวปฏิบัติของโรงพยาบาล: พยาบาลไม่ต้องทำแผลผ่าตัด (ปรับเป็นสังเกตและประเมินสภาพผ้าปิดแผล/แผลผ่าตัด และรายงานแพทย์เมื่อพบความผิดปกติ) และให้ระบุการทำแผลเฉพาะแผลกดทับ (Pressure injury dressing) เท่านั้น ครบทุกส่วนทั้งคลัง 142 เทมเพลต (Desktop/Web/Supabase Row 102), ปุ่มคีย์ด่วน, แผนการพยาบาล NANDA-I/NIC/NOC และกฎคำสั่งของระบบ AI (Google Gemini)"
 }
