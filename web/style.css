@@ -1340,6 +1340,17 @@ dialog.native-modal-dialog::backdrop {
   margin-top: 14px;
 }
 
+/* Below-the-fold rendering optimization for 30-60 bed wards & 142 templates */
+.beds-grid .bed-card:nth-child(n + 13) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 210px;
+}
+
+.template-card:nth-child(n + 13) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 110px;
+}
+
 /* Toast Notifications */
 .toast-container {
   position: fixed;

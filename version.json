@@ -1,8 +1,8 @@
 {
-  "version": "2.3.6",
+  "version": "2.4.0",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2027-01-01",
   "release_date": "2027-01-01",
-  "changelog": "- กดปิดหน้าต่าง ปุ่มออก หรือกด Esc ให้ออกจากระบบทันที (Auto-Logout on Exit/Esc) ทั้งบน Desktop และ Web Portal เพื่อความปลอดภัยของข้อมูลผู้ป่วย\n- บังคับยืนยันรหัสผ่านผู้ดูแลระบบ (Admin Password Gate) ทุกครั้งก่อนเปิดหน้าต่างจัดการผู้ใช้ (User Management) ทั้งบน Desktop และ Web Portal\n- ปรับการแทรกแผนการพยาบาลจาก AI ช่วยร่างและคลังเทมเพลตให้เป็นโหมดต่อท้ายข้อมูลเดิมเท่านั้น (Append-Only) ห้ามทับข้อมูลเก่าหาย พร้อมสำรองประวัติอัตโนมัติก่อนแทรกและก่อนลบข้อความ\n- อัปเกรดระบบประวัติข้อมูลเตียงย้อนหลัง (Bed History & Recovery): บันทึกประวัติอัตโนมัติเมื่อข้อความถูกลบ/หายไป, รวมประวัติจากเครื่องและ Cloud ไม่ตกหล่น, เพิ่มตัวกรองเฉพาะรายการที่ถูกลบ และเพิ่มปุ่ม 'นำมาต่อท้ายเตียงปัจจุบัน' ควบคู่กับ 'กู้คืนแทนที่ทั้งเตียง'"
+  "changelog": "- ปรับโครงสร้างสถาปัตยกรรมโค้ด Desktop C# จากไฟล์เดี่ยว ~19,100 บรรทัด เป็นโมดูลแยกหมวดหมู่ชัดเจน 23 ไฟล์ภายใต้ src/ (Core, Services, UI) พร้อมสคริปต์ build.ps1 และอัปเดต GitHub Actions CI/CD\n- ยกระดับประสิทธิภาพเครือข่ายและ UI Desktop: เพิ่ม HTTP Connection Pool (24), ปิด Expect100Continue/Nagle, เปิด GZip/Deflate Compression ให้ Supabase และ Gemini, แคช Compiled Regex, เปิด DoubleBuffering ลดอาการกระพริบ และเพิ่ม Dirty-Check + SuspendLayout ให้ปุ่มเตียง 1-60\n- ยกระดับประสิทธิภาพ Web Portal: รวมการวาด DOM ด้วย DocumentFragment, เพิ่ม Search Debounce 120ms และใช้ CSS content-visibility: auto สำหรับการ์ดเตียงและเทมเพลตนอกหน้าจอ"
 }

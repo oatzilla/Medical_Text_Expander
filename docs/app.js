@@ -1316,6 +1316,17 @@ function closeUserManagementModal() {
   }
 }
 
+function debounce(fn, waitMs = 120) {
+  let timer = null;
+  return (...args) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn(...args);
+    }, waitMs);
+  };
+}
+
 function renderUsersTable(filterText = '') {
   const tbody = document.getElementById('usersTableBody');
   if (!tbody) return;
@@ -1328,6 +1339,7 @@ function renderUsersTable(filterText = '') {
            (u.display_name && u.display_name.toLowerCase().includes(q));
   });
 
+  const frag = document.createDocumentFragment();
   filtered.forEach(u => {
     const tr = document.createElement('tr');
 
@@ -1401,8 +1413,9 @@ function renderUsersTable(filterText = '') {
       <td>${statusBadge}</td>
       <td style="text-align:right; white-space:nowrap;">${actionBtns}</td>
     `;
-    tbody.appendChild(tr);
+    frag.appendChild(tr);
   });
+  tbody.appendChild(frag);
 
   if (!tbody._hasDelegatedClick) {
     tbody._hasDelegatedClick = true;
@@ -1712,11 +1725,12 @@ function setupEventListeners() {
     });
   });
 
-  // Search
+  // Search (debounced to avoid excessive DOM rebuilds while typing quickly)
+  const debouncedRenderBeds = debounce(() => renderBeds(), 120);
   searchInput.addEventListener('input', (e) => {
     currentSearch = e.target.value.trim().toLowerCase();
     clearSearchBtn.style.display = currentSearch ? 'block' : 'none';
-    renderBeds();
+    debouncedRenderBeds();
   });
 
   clearSearchBtn.addEventListener('click', () => {
@@ -2903,6 +2917,7 @@ function renderBeds(changedBeds = new Set()) {
   }
 
   bedsGrid.innerHTML = '';
+  const frag = document.createDocumentFragment();
   filtered.forEach(bed => {
     const isOccupied = bed.content && bed.content.trim().length > 0;
     const isPulse = changedBeds.has(bed.bed_number);
@@ -3040,8 +3055,9 @@ function renderBeds(changedBeds = new Set()) {
       });
     }
 
-    bedsGrid.appendChild(card);
+    frag.appendChild(card);
   });
+  bedsGrid.appendChild(frag);
 }
 
 // Update Top Bar Census & Stats
@@ -3473,6 +3489,7 @@ function applyHistoryFilter() {
 
 function renderHistoryList() {
   historyListPane.innerHTML = '';
+  const frag = document.createDocumentFragment();
   currentHistoryList.forEach((item, idx) => {
     const div = document.createElement('div');
     div.className = `history-item ${idx === 0 ? 'active' : ''}`;
@@ -3495,8 +3512,9 @@ function renderHistoryList() {
       selectHistoryItem(item);
     });
 
-    historyListPane.appendChild(div);
+    frag.appendChild(div);
   });
+  historyListPane.appendChild(frag);
 }
 
 function selectHistoryItem(item) {

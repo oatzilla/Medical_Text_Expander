@@ -94,7 +94,8 @@ $cscArgs = @(
     "/codepage:65001",
     "/utf8output",
     "/win32icon:medical_expander_icon.ico",
-    "MedicalTextExpander.cs"
+    "/r:System.Windows.Forms.dll,System.Drawing.dll,System.dll,System.Core.dll",
+    "/recurse:src\*.cs"
 )
 
 & $csc $cscArgs

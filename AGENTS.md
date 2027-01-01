@@ -14,12 +14,12 @@
 ---
 
 ## 2. การคอมไพล์และข้อกำหนดทางเทคนิค (.NET 4.8 WinForms)
-- **สถาปัตยกรรม**: C# Windows Forms รวมอยู่ในไฟล์เดียว (`MedicalTextExpander.cs`)
+- **สถาปัตยกรรม**: C# Windows Forms แบบโมดูลภายใต้โฟลเดอร์ `src/` (`AssemblyInfo.cs`, `Program.cs`, `src/Core/`, `src/Services/`, `src/UI/`) รวมเป็น `.exe` เดียวขณะคอมไพล์
 - **การพึ่งพา (Dependencies)**: **Zero external NuGet packages** (ใช้เฉพาะไลบรารีมาตรฐานของ .NET 4.8 เช่น `System.Windows.Forms`, `System.Drawing`, `System.Net`, `System.Diagnostics`)
 - **คอมไพเลอร์**: `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`
-- **คำสั่งคอมไพล์ที่ถูกต้อง**:
+- **คำสั่งคอมไพล์ที่ถูกต้อง** (หรือรัน `.\build.ps1 -SyncWeb`):
   ```cmd
-  C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /out:Medical_Text_Expander.exe /platform:anycpu /optimize+ /codepage:65001 /utf8output /win32icon:medical_expander_icon.ico MedicalTextExpander.cs
+  C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /out:Medical_Text_Expander.exe /platform:anycpu /optimize+ /codepage:65001 /utf8output /win32icon:medical_expander_icon.ico /r:System.Windows.Forms.dll,System.Drawing.dll,System.dll,System.Core.dll /recurse:src\*.cs
   ```
 - **ข้อควรระวังเรื่อง Encoding**:
   - ห้ามใช้แฟล็ก `/utf8` เพราะคอมไพเลอร์ csc.exe v4.8 ไม่รองรับ (จะเกิดข้อผิดพลาด CS2007) ให้ใช้ `/codepage:65001 /utf8output` เสมอเพื่อให้อ่านและแสดงผลภาษาไทยได้ถูกต้อง ไม่เกิดปัญหาตัวอักษรเพี้ยน
@@ -54,7 +54,7 @@
 ## 7. กฎการ Release & Push GitHub อัตโนมัติ (Automated Git Commit, Push & Release Rule)
 - ทุกครั้งที่มีการพัฒนาฟีเจอร์หรือแก้ไขเวอร์ชันใหม่เสร็จสมบูรณ์ ให้ดำเนินการดังต่อไปนี้โดยอัตโนมัติทันที 100% โดยไม่ต้องรอให้ผู้ใช้สั่งซ้ำ:
   1. คอมไพล์ `Medical_Text_Expander.exe` ผ่าน csc.exe v4.8 และซิงค์ `web/` ไปยัง `docs/` พร้อมปรับเลข Cache Busting (`?v=X.X.X`)
-  2. อัปเดต `version.json`, `AssemblyVersion` ใน `MedicalTextExpander.cs`, และตารางประวัติใน `AGENTS.md` / `GEMINI.md`
+  2. อัปเดต `version.json`, `AssemblyVersion` ใน `src/AssemblyInfo.cs` (และ `AppUpdater.DefaultVersion` ใน `src/Core/AppUpdater.cs`), และตารางประวัติใน `AGENTS.md` / `GEMINI.md`
   3. สเตจและคอมมิต: `git add -A` และ `git commit -m "feat(vX.X.X): ..."`
   4. พุชขึ้น GitHub สาขาหลัก: `git push origin main`
   5. ดีพลอยขึ้น GitHub Pages สาขา `gh-pages` ด้วย Git Plumbing (`git write-tree --prefix=docs/`) และพุช `origin gh-pages`
@@ -64,6 +64,7 @@
 
 ## 6. สรุปประวัติการแก้ไขและเวอร์ชันทั้งหมด (Version History Summary)
 
+| **v2.4.0** | 2027-01-01 | Modular C# Architecture (`src/`), Desktop HTTP/UI Performance & Web DOM Rendering Optimization | ปรับปรุงสถาปัตยกรรมโค้ดและประสิทธิภาพครบทั้ง Desktop และ Web Portal: (1) แยกโค้ดไฟล์เดี่ยว `MedicalTextExpander.cs` (~19,100 บรรทัด) เป็น 23 โมดูลแยกความรับผิดชอบชัดเจนภายใต้ `src/` (`AssemblyInfo.cs`, `Program.cs`, `src/Core/`, `src/Services/`, `src/UI/`) พร้อมสคริปต์ `build.ps1` และอัปเดต `.github/workflows/build.yml` ให้คอมไพล์ด้วย `/recurse:src\*.cs`, (2) ยกระดับประสิทธิภาพ Desktop (`src/Core/PerformanceUtils.cs`): ตั้งค่า `NetworkBootstrap` (`DefaultConnectionLimit=24`, ปิด `Expect100Continue` และ `UseNagleAlgorithm`), เปิด `GZip/Deflate` + `KeepAlive` ให้ `SupabaseSyncClient` และ `GeminiNursingService`, แคช `RegexOptions.Compiled` บนเส้นทาง Polling/History, เปิด `DoubleBuffered` ให้ `BedNotesForm`/`flowBeds`/`ListView`, และเพิ่ม `SuspendLayout` + Dirty-Check ใน `RefreshAllBedButtons()` และ `FilterBeds()` ลดอาการกระพริบและการวาดซ้ำ, (3) ยกระดับประสิทธิภาพ Web Portal: แบตช์การสร้าง DOM ด้วย `DocumentFragment` (`renderBeds`, `renderUsersTable`, `renderHistoryList`), เพิ่ม Debounce 120ms ให้ช่องค้นหาเตียง และเพิ่ม CSS `content-visibility: auto` พร้อม `contain-intrinsic-size` สำหรับการ์ดเตียงและเทมเพลตที่อยู่นอกหน้าจอแรก |
 | **v2.3.6** | 2027-01-01 | Instant Logout on Exit/Esc, Password-Gated User Management, Append-Only AI Insert & Deleted-Data History Recovery | ปรับปรุงความปลอดภัยและการป้องกันข้อมูลสูญหายครบทั้ง Desktop WinForms และ Web Portal: (1) กดปุ่มปิดหน้าต่าง (X), ปุ่มออก หรือกด Esc ให้ออกจากระบบทันที (Instant Logout on Exit/Esc) โดยบันทึกข้อมูลเตียงก่อนตัดเซสชันทุกครั้ง, (2) บังคับยืนยันรหัสผ่านผู้ดูแลระบบ (Admin Password Re-Auth Gate) ทุกครั้งก่อนเข้าหน้าจัดการผู้ใช้ (User Management) บนทั้ง Desktop (AdminPasswordDialog) และ Web Portal (Native `<dialog>`), (3) แก้ไขระบบแทรกข้อความจากผู้ช่วย AI ช่วยร่าง (AiNursingAssistantForm), NIC/NOC และคลังเทมเพลตให้ใช้ AppendSnippetExternal แบบต่อท้ายข้อมูลเดิมเท่านั้น 100% (ห้ามทับข้อมูลเก่าหาย) พร้อมป้องกัน WinForms auto-select-all และสำรองประวัติอัตโนมัติก่อนแทรกทุกครั้ง, (4) ยกระดับประวัติข้อมูลเตียงย้อนหลัง (Bed History & Recovery): สำรองอัตโนมัติทันทีเมื่อข้อความถูกลบทั้งหมดหรือลบตั้งแต่ 15 ตัวอักษรขึ้นไป, รวมประวัติในเครื่องและ Supabase Cloud แบบ Deduplicated ไม่ตกหล่น, เพิ่มตัวกรองเฉพาะรายการที่ถูกลบ/ล้าง/ก่อนแทรก และเพิ่มปุ่ม 'นำมาต่อท้ายเตียงปัจจุบัน' ควบคู่กับ 'กู้คืนแทนที่ทั้งเตียง' |
 | **v2.3.5** | 2026-12-25 | Hospital Wound-Care Policy Update (Observe Surgical Wounds Only / Dress Pressure Injuries Only) | ปรับปรุงกิจกรรมการพยาบาลด้านการดูแลแผลให้ตรงตามแนวปฏิบัติของโรงพยาบาล: นำกิจกรรมการทำแผลผ่าตัดออกและปรับเป็นการสังเกต-ประเมินสภาพผ้าปิดแผล/แผลผ่าตัดและรายงานแพทย์เมื่อพบความผิดปกติ พร้อมเพิ่มกิจกรรมทำแผลเฉพาะแผลกดทับ (Pressure injury dressing) ครบทั้งคลังเทมเพลต 142 รายการ (medical_templates.txt, web/docs templates.json, Supabase Row 102 พร้อม Auto-Sync ตรวจจับเทมเพลตเก่า), ปุ่มคีย์ด่วน Desktop (.wound/.drain), แผนการพยาบาล NANDA-I/NIC/NOC (00004/00047 ทั้ง Desktop & Web) และกฎบังคับใน System Prompt ของผู้ช่วย AI Google Gemini |
 | **v2.3.4** | 2026-12-19 | Multi-Diagnosis Comprehensive AI Nursing Care Plan Generation | อัปเกรดผู้ช่วย AI (GeminiNursingService & AiNursingAssistantForm) ให้สามารถวิเคราะห์และสร้างข้อวินิจฉัยทางการพยาบาลได้หลายข้อครอบคลุมทุกปัญหาและภาวะเสี่ยงของผู้ป่วยในครั้งเดียว โดยเพิ่มตัวเลือกจำนวนข้อวินิจฉัย (cmbDiagCount: ครอบคลุมทุกปัญหา 3-5 ข้อเป็นค่าเริ่มต้น, เฉพาะ 1 ข้อหลัก, 2-3 ข้อสำคัญ, ครอบคลุมทั้งหมด+ภาวะเสี่ยง 4-6 ข้อ), จัดลำดับความเร่งด่วนทางคลินิกพร้อมหัวข้อ [ข้อวินิจฉัยที่ 1..N] และเส้นคั่นชัดเจน, ขยาย maxOutputTokens เป็น 8,192 และ Timeout 90 วินาที พร้อมแสดงจำนวนข้อวินิจฉัยที่สร้างได้บนแถบสถานะ |
