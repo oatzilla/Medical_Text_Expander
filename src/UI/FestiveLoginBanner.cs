@@ -117,9 +117,14 @@ namespace MedicalTextExpander {
             return FestivalTheme.WardCheer;
         }
 
+        private static int GetNewYearDisplayYear(DateTime now) {
+            return (now.Month == 12 && now.Day >= 27) ? (now.Year + 1) : now.Year;
+        }
+
         private string GetFestivalGreeting() {
-            int yearCE = DateTime.Now.Year;
-            int yearBE = yearCE + 543;
+            DateTime now = DateTime.Now;
+            int yearCE = GetNewYearDisplayYear(now);
+            int yearBE = now.Year + 543;
             switch (currentTheme) {
                 case FestivalTheme.NewYear:
                     return string.Format("🎉 สวัสดีปีใหม่ {0}! (Happy New Year {0})", yearCE);
@@ -491,9 +496,10 @@ namespace MedicalTextExpander {
 
             // 2. Festival buddy / running cartoon year digits!
             if (currentTheme == FestivalTheme.NewYear || currentTheme == FestivalTheme.Songkran) {
+                DateTime now = DateTime.Now;
                 string yearText = (currentTheme == FestivalTheme.Songkran)
-                    ? (DateTime.Now.Year + 543).ToString()
-                    : DateTime.Now.Year.ToString(); // e.g., "2027"
+                    ? (now.Year + 543).ToString()
+                    : GetNewYearDisplayYear(now).ToString(); // e.g., "2027", auto-rolls to "2028" from Dec 27 onward
                 Color[] digitColors = (currentTheme == FestivalTheme.Songkran)
                     ? new Color[] { Color.FromArgb(253, 224, 71), Color.FromArgb(125, 211, 252), Color.FromArgb(251, 146, 60), Color.FromArgb(244, 114, 182) }
                     : new Color[] { Color.FromArgb(253, 224, 71), Color.FromArgb(56, 189, 248), Color.FromArgb(74, 222, 128), Color.FromArgb(244, 114, 182) };

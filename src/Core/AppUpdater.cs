@@ -24,7 +24,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.5.0";
+        public const string DefaultVersion = "2.5.1";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {

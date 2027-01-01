@@ -806,7 +806,7 @@ namespace MedicalTextExpander {
                     }
                 }
 
-                string combinedContent = "{\"version\":\"2.5.0\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
+                string combinedContent = "{\"version\":\"2.5.1\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
                 SupabaseSyncClient client = new SupabaseSyncClient(supabaseUrl, supabaseKey, totalBeds);
                 string who = (userManager != null && userManager.CurrentUser != null) ? userManager.CurrentUser.Username : "Desktop Admin";
                 bool ok = client.SaveRow102TemplatesJson(combinedContent, who);

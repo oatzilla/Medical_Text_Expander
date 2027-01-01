@@ -1,8 +1,8 @@
 {
-  "version": "2.5.0",
+  "version": "2.5.1",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2027-01-01",
   "release_date": "2027-01-01",
-  "changelog": "- เพิ่มแบนเนอร์การ์ตูนเคลื่อนไหวตามเทศกาลบนหน้าเข้าสู่ระบบ (Login) ทั้ง Desktop WinForms (FestiveLoginBanner.cs) และ Web Portal (festive-login.js): ตรวจจับเทศกาลอัตโนมัติตามวันจริง 8 ธีม (ปีใหม่พร้อมตัวเลขปี 2027 และน้องพยาบาลการ์ตูนวิ่งเล่น+พลุ+คอนเฟตติ, ตรุษจีน, วาเลนไทน์, สงกรานต์พร้อมเลขปี พ.ศ., ฮาโลวีน, ลอยกระทง, คริสต์มาส และวันทำงานปกติ) พร้อมปุ่ม 🎨 ลองสลับดูเทศกาล และปุ่ม ⏸/▶ หยุด/เล่นแอนิเมชัน"
+  "changelog": "- ปรับตรรกะการแสดงปีใหม่บนแบนเนอร์การ์ตูน Login (Desktop & Web): ตั้งแต่วันที่ 27-31 ธ.ค. จะแสดงเลขปีใหม่ของปีถัดไปล่วงหน้าอัตโนมัติ (เช่น 27-31 ธ.ค. 2027 แสดงเลข 2028) และเปลี่ยนปี ค.ศ. / พ.ศ. อัตโนมัติทุกปีจากนาฬิกาเครื่อง"
 }

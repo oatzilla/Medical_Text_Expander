@@ -27,9 +27,15 @@
     return 'wardcheer';
   }
 
+  function getNewYearDisplayYear(now) {
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    return (m === 12 && d >= 27) ? (now.getFullYear() + 1) : now.getFullYear();
+  }
+
   function getGreeting(theme, now) {
-    const yr = now.getFullYear();
-    const yrBE = yr + 543;
+    const yr = getNewYearDisplayYear(now);
+    const yrBE = now.getFullYear() + 543;
     switch (theme) {
       case 'newyear': return `🎉 สวัสดีปีใหม่ ${yr}! (Happy New Year ${yr})`;
       case 'cny': return '🧧 ซินเจียยู่อี่ ซินนี้ฮวดไช้! (Happy Chinese New Year)';
@@ -464,7 +470,9 @@
 
     const now = new Date();
     if (currentTheme === 'newyear' || currentTheme === 'songkran') {
-      const yearStr = currentTheme === 'songkran' ? String(now.getFullYear() + 543) : String(now.getFullYear());
+      const yearStr = currentTheme === 'songkran'
+        ? String(now.getFullYear() + 543)
+        : String(getNewYearDisplayYear(now));
       const dCols = currentTheme === 'songkran'
         ? ['#fde047', '#7dd3fc', '#fb923c', '#f472b6']
         : ['#fde047', '#38bdf8', '#4ade80', '#f472b6'];
