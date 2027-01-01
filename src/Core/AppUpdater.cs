@@ -24,7 +24,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.4.2";
+        public const string DefaultVersion = "2.4.3";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -32,39 +32,17 @@ namespace MedicalTextExpander {
                 if (_resolvedVersion != null) return _resolvedVersion;
                 try {
                     System.Reflection.Assembly asm = typeof(AppUpdater).Assembly;
-                    string appDir = "";
-                    try {
-                        if (!string.IsNullOrEmpty(asm.Location)) {
-                            appDir = Path.GetDirectoryName(asm.Location);
-                        }
-                    } catch { }
 
-                    if (string.IsNullOrEmpty(appDir)) {
-                        appDir = AppDomain.CurrentDomain.BaseDirectory;
-                    }
-
-                    // 1. Try reading version.json in application directory
-                    if (!string.IsNullOrEmpty(appDir)) {
-                        string vPath = Path.Combine(appDir, "version.json");
-                        if (File.Exists(vPath)) {
-                            string vJson = File.ReadAllText(vPath, Encoding.UTF8);
-                            string v = ExtractJsonValue(vJson, "version");
-                            if (!string.IsNullOrEmpty(v)) {
-                                _resolvedVersion = v.Trim().TrimStart('v', 'V');
-                                return _resolvedVersion;
-                            }
-                        }
-                    }
-
-                    // 2. Try reading AssemblyInformationalVersion attribute
-                    var infoAttr = Attribute.GetCustomAttribute(asm, typeof(System.Reflection.AssemblyInformationalVersionAttribute)) 
+                    // 1. Primary source of truth: AssemblyInformationalVersion baked into this .exe binary
+                    // (Never trust external version.json over the running binary, or stale CDN version.json causes update loops)
+                    var infoAttr = Attribute.GetCustomAttribute(asm, typeof(System.Reflection.AssemblyInformationalVersionAttribute))
                         as System.Reflection.AssemblyInformationalVersionAttribute;
                     if (infoAttr != null && !string.IsNullOrEmpty(infoAttr.InformationalVersion)) {
                         _resolvedVersion = infoAttr.InformationalVersion.Trim().TrimStart('v', 'V');
                         return _resolvedVersion;
                     }
 
-                    // 3. Try reading Assembly Version
+                    // 2. Fallback: Assembly Version baked into this .exe binary
                     Version ver = asm.GetName().Version;
                     if (ver != null && (ver.Major > 0 || ver.Minor > 0 || ver.Build > 0)) {
                         _resolvedVersion = string.Format("{0}.{1}.{2}", ver.Major, ver.Minor, Math.Max(0, ver.Build));
@@ -92,59 +70,54 @@ namespace MedicalTextExpander {
             string apiUrl = string.Format("https://api.github.com/repos/{0}/contents/version.json?t={1}", repo.Trim(), ts);
 
             try {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                NetworkBootstrap.Initialize();
 
-                string json = "";
-                using (WebClient client = new WebClient()) {
-                    client.Encoding = Encoding.UTF8;
-                    client.Headers["User-Agent"] = "MedicalTextExpander-AutoUpdater";
-                    client.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
-                    client.Headers["Pragma"] = "no-cache";
-                    if (!string.IsNullOrEmpty(token)) {
-                        client.Headers["Authorization"] = "token " + token.Trim();
+                UpdateInfo info = null;
+
+                // 1. Prefer GitHub Releases API (releases/latest) first so we only offer updates whose .exe asset is actually published
+                try {
+                    using (WebClient relClient = new WebClient()) {
+                        relClient.Encoding = Encoding.UTF8;
+                        relClient.Headers["User-Agent"] = "MedicalTextExpander-AutoUpdater";
+                        relClient.Headers["Accept"] = "application/vnd.github.v3+json";
+                        relClient.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+                        relClient.Headers["Pragma"] = "no-cache";
+                        if (!string.IsNullOrEmpty(token)) {
+                            relClient.Headers["Authorization"] = "token " + token.Trim();
+                        }
+                        string relUrl = string.Format("https://api.github.com/repos/{0}/releases/latest", repo.Trim());
+                        string relJson = relClient.DownloadString(relUrl);
+                        UpdateInfo relInfo = ParseReleaseJson(relJson, repo);
+                        if (relInfo != null && !string.IsNullOrEmpty(relInfo.Version)) {
+                            info = relInfo;
+                        }
                     }
+                } catch { }
 
-                    // 1. First try raw.githubusercontent.com (fastest, no 60 req/hr rate limit, direct file content)
-                    try {
-                        json = client.DownloadString(rawUrl);
-                    } catch {
-                        // 2. Fallback to GitHub raw route
+                // 2. Fallback to version.json if Releases API is unavailable or rate-limited
+                if (info == null || string.IsNullOrEmpty(info.Version)) {
+                    string json = "";
+                    using (WebClient client = new WebClient()) {
+                        client.Encoding = Encoding.UTF8;
+                        client.Headers["User-Agent"] = "MedicalTextExpander-AutoUpdater";
+                        client.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+                        client.Headers["Pragma"] = "no-cache";
+                        if (!string.IsNullOrEmpty(token)) {
+                            client.Headers["Authorization"] = "token " + token.Trim();
+                        }
+
                         try {
-                            json = client.DownloadString(ghRawUrl);
+                            json = client.DownloadString(rawUrl);
                         } catch {
-                            // 3. Fallback to GitHub API endpoint
                             try {
+                                json = client.DownloadString(ghRawUrl);
+                            } catch {
                                 client.Headers["Accept"] = "application/vnd.github.v3.raw";
                                 json = client.DownloadString(apiUrl);
-                            } catch (Exception exApi) {
-                                throw exApi;
                             }
                         }
                     }
-                }
-
-                UpdateInfo info = ParseVersionJson(json, repo);
-
-                // If not newer or info is null, try querying GitHub Releases API (releases/latest) directly to bypass CDN cache lag
-                if (info == null || !IsNewerVersion(info.Version, CurrentVersion)) {
-                    try {
-                        using (WebClient relClient = new WebClient()) {
-                            relClient.Encoding = Encoding.UTF8;
-                            relClient.Headers["User-Agent"] = "MedicalTextExpander-AutoUpdater";
-                            relClient.Headers["Accept"] = "application/vnd.github.v3+json";
-                            relClient.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
-                            relClient.Headers["Pragma"] = "no-cache";
-                            if (!string.IsNullOrEmpty(token)) {
-                                relClient.Headers["Authorization"] = "token " + token.Trim();
-                            }
-                            string relUrl = string.Format("https://api.github.com/repos/{0}/releases/latest", repo.Trim());
-                            string relJson = relClient.DownloadString(relUrl);
-                            UpdateInfo relInfo = ParseReleaseJson(relJson, repo);
-                            if (relInfo != null && IsNewerVersion(relInfo.Version, CurrentVersion)) {
-                                info = relInfo;
-                            }
-                        }
-                    } catch { }
+                    info = ParseVersionJson(json, repo);
                 }
                 if (info == null || string.IsNullOrEmpty(info.Version)) {
                     if (isManual) {
@@ -364,35 +337,68 @@ namespace MedicalTextExpander {
                         if (exVer.Message.Contains("Anti-Downgrade Guard")) throw exVer;
                     }
 
-                    // Also download updated version.json if present
+                    // Also download matching version.json from the release (never overwrite with an older CDN-cached version.json)
                     string tempVersionPath = Path.Combine(currentDir, "version_new.json");
                     string targetVersionPath = Path.Combine(currentDir, "version.json");
                     bool hasNewVersionJson = false;
                     try {
                         using (WebClient vClient = new WebClient()) {
+                            vClient.Encoding = Encoding.UTF8;
                             vClient.Headers["User-Agent"] = "MedicalTextExpander-AutoUpdater";
+                            vClient.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
                             if (!string.IsNullOrEmpty(token)) {
                                 vClient.Headers["Authorization"] = "token " + token.Trim();
                             }
-                            string vUrl = string.Format("https://raw.githubusercontent.com/{0}/main/version.json?t={1}", repo.Trim(), DateTime.UtcNow.Ticks);
-                            vClient.DownloadFile(vUrl, tempVersionPath);
-                            if (File.Exists(tempVersionPath) && new FileInfo(tempVersionPath).Length > 20) {
+                            string vUrl = string.Format("https://github.com/{0}/releases/download/v{1}/version.json", repo.Trim(), targetVersion.TrimStart('v', 'V'));
+                            string vJsonContent = "";
+                            try {
+                                vJsonContent = vClient.DownloadString(vUrl);
+                            } catch {
+                                string fallbackUrl = string.Format("https://raw.githubusercontent.com/{0}/main/version.json?t={1}", repo.Trim(), DateTime.UtcNow.Ticks);
+                                vJsonContent = vClient.DownloadString(fallbackUrl);
+                            }
+                            string fetchedVer = ExtractJsonValue(vJsonContent, "version");
+                            if (!string.IsNullOrEmpty(fetchedVer) && !IsNewerVersion(targetVersion, fetchedVer)) {
+                                File.WriteAllText(tempVersionPath, vJsonContent, new UTF8Encoding(false));
                                 hasNewVersionJson = true;
                             }
                         }
                     } catch {}
 
+                    int currentPid = Process.GetCurrentProcess().Id;
                     StringBuilder bat = new StringBuilder();
                     bat.AppendLine("@echo off");
                     bat.AppendLine("chcp 65001 >nul");
+                    bat.AppendLine("setlocal enabledelayedexpansion");
+                    bat.AppendLine("set /a tries=0");
+                    bat.AppendLine(":waitpid");
+                    bat.AppendLine(string.Format("tasklist /FI \"PID eq {0}\" 2>nul | find \"{0}\" >nul", currentPid));
+                    bat.AppendLine("if errorlevel 1 goto copyexe");
+                    bat.AppendLine("set /a tries+=1");
+                    bat.AppendLine("if !tries! GEQ 8 (");
+                    bat.AppendLine(string.Format("  taskkill /F /PID {0} >nul 2>&1", currentPid));
+                    bat.AppendLine("  timeout /t 1 /nobreak >nul");
+                    bat.AppendLine("  goto copyexe");
+                    bat.AppendLine(")");
                     bat.AppendLine("timeout /t 1 /nobreak >nul");
-                    bat.AppendLine(string.Format("copy /y \"{0}\" \"{1}\" >nul", tempExePath, currentExePath));
+                    bat.AppendLine("goto waitpid");
+                    bat.AppendLine(":copyexe");
+                    bat.AppendLine("set /a ctry=0");
+                    bat.AppendLine(":copyloop");
+                    bat.AppendLine(string.Format("copy /y \"{0}\" \"{1}\" >nul 2>&1", tempExePath, currentExePath));
+                    bat.AppendLine("if not errorlevel 1 goto copydone");
+                    bat.AppendLine("set /a ctry+=1");
+                    bat.AppendLine("if !ctry! GEQ 12 goto launch");
+                    bat.AppendLine("timeout /t 1 /nobreak >nul");
+                    bat.AppendLine("goto copyloop");
+                    bat.AppendLine(":copydone");
                     bat.AppendLine(string.Format("del \"{0}\" >nul 2>&1", tempExePath));
                     if (hasNewVersionJson) {
-                        bat.AppendLine(string.Format("copy /y \"{0}\" \"{1}\" >nul", tempVersionPath, targetVersionPath));
+                        bat.AppendLine(string.Format("copy /y \"{0}\" \"{1}\" >nul 2>&1", tempVersionPath, targetVersionPath));
                         bat.AppendLine(string.Format("del \"{0}\" >nul 2>&1", tempVersionPath));
                     }
-                    bat.AppendLine(string.Format("start \"\" \"{0}\"", currentExePath));
+                    bat.AppendLine(":launch");
+                    bat.AppendLine(string.Format("start \"\" \"{0}\" /restart", currentExePath));
                     bat.AppendLine("(goto) 2>nul & del \"%~f0\"");
                     File.WriteAllText(updaterBatPath, bat.ToString(), new UTF8Encoding(false));
 
@@ -405,14 +411,16 @@ namespace MedicalTextExpander {
 
                     Action exitAction = () => {
                         try { if (!progressForm.IsDisposed) progressForm.Close(); } catch {}
-                        Application.Exit();
+                        try { Application.Exit(); } catch {}
+                        Environment.Exit(0);
                     };
                     if (!progressForm.IsDisposed && progressForm.IsHandleCreated) {
                         progressForm.BeginInvoke(exitAction);
                     } else if (parent != null && !parent.IsDisposed && parent.IsHandleCreated) {
                         parent.BeginInvoke(exitAction);
                     } else {
-                        Application.Exit();
+                        try { Application.Exit(); } catch {}
+                        Environment.Exit(0);
                     }
                 } catch (Exception ex) {
                     Action errAction = () => {
