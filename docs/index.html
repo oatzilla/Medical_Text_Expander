@@ -15,7 +15,7 @@
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="style.css?v=2.4.0">
+  <link rel="stylesheet" href="style.css?v=2.5.0">
 </head>
 <body>
   <!-- Top Navigation Bar -->
@@ -27,7 +27,7 @@
         </div>
         <div class="brand-text">
           <h1 class="brand-title">Ward Bed Notes</h1>
-          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal v2.4.0)</span>
+          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal v2.5.0)</span>
         </div>
       </div>
 
@@ -822,12 +822,20 @@
   <!-- User Login & Register Modal -->
   <div class="modal-overlay" id="loginModal" aria-hidden="true">
     <div class="modal-card" style="max-width: 440px;">
-      <div class="modal-header" style="background: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%);">
-        <div class="modal-header-left">
-          <span class="modal-badge-docs"><i class="fa-solid fa-hospital-user"></i> Medical Text Expander</span>
-          <h2 class="modal-title" id="authModalTitle">🔐 เข้าสู่ระบบผู้ใช้งาน</h2>
+      <div class="festive-login-stage" id="festiveLoginStage">
+        <canvas id="festiveLoginCanvas" class="festive-login-canvas" aria-hidden="true"></canvas>
+        <div class="festive-login-overlay">
+          <div class="modal-header-left">
+            <span class="modal-badge-docs"><i class="fa-solid fa-hospital-user"></i> Medical Text Expander</span>
+            <h2 class="modal-title" id="authModalTitle">🔐 เข้าสู่ระบบผู้ใช้งาน</h2>
+            <div class="festive-greeting-label" id="festiveGreetingLabel">🎉 สวัสดีปีใหม่!</div>
+          </div>
+          <div class="festive-controls">
+            <button type="button" class="festive-ctrl-btn" id="btnFestiveSwitch" title="เปลี่ยนธีมเทศกาล" aria-label="เปลี่ยนธีมเทศกาล">🎨</button>
+            <button type="button" class="festive-ctrl-btn" id="btnFestivePause" title="หยุดภาพเคลื่อนไหว" aria-label="หยุดภาพเคลื่อนไหวเทศกาล"><i class="fa-solid fa-pause"></i></button>
+            <button class="modal-close-btn" id="btnCloseLoginModal" aria-label="ปิด" style="display:none;"><i class="fa-solid fa-xmark"></i></button>
+          </div>
         </div>
-        <button class="modal-close-btn" id="btnCloseLoginModal" aria-label="ปิด" style="display:none;"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <!-- Auth Tabs: Login vs Register -->
@@ -1240,7 +1248,8 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Application Logic -->
-  <script src="app.js?v=2.4.0"></script>
-  <script src="nic_noc.js?v=2.4.0"></script>
+  <script src="festive-login.js?v=2.5.0"></script>
+  <script src="app.js?v=2.5.0"></script>
+  <script src="nic_noc.js?v=2.5.0"></script>
 </body>
 </html>

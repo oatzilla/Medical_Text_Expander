@@ -1,8 +1,8 @@
 {
-  "version": "2.4.3",
+  "version": "2.5.0",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2027-01-01",
   "release_date": "2027-01-01",
-  "changelog": "- แก้ไขปัญหาแจ้งเตือนอัปเดตวนซ้ำ (Infinite Update Loop) อย่างถาวร: ปรับ AppUpdater.CurrentVersion ให้อ่านเลขเวอร์ชันจาก Assembly ในไฟล์ .exe โดยตรงแทนการอ่าน version.json ที่อาจติดแคช CDN เก่า, ตรวจสอบจาก GitHub Releases API ก่อนเพื่อให้มั่นใจว่าไฟล์ .exe ถูกสร้างพร้อมดาวน์โหลดแล้ว, และปรับปรุง update_runner.bat ให้รอปิดโปรเซสเก่าพร้อม Retry Loop ก่อนคัดลอกไฟล์ทับและเปิดโปรแกรมใหม่"
+  "changelog": "- เพิ่มแบนเนอร์การ์ตูนเคลื่อนไหวตามเทศกาลบนหน้าเข้าสู่ระบบ (Login) ทั้ง Desktop WinForms (FestiveLoginBanner.cs) และ Web Portal (festive-login.js): ตรวจจับเทศกาลอัตโนมัติตามวันจริง 8 ธีม (ปีใหม่พร้อมตัวเลขปี 2027 และน้องพยาบาลการ์ตูนวิ่งเล่น+พลุ+คอนเฟตติ, ตรุษจีน, วาเลนไทน์, สงกรานต์พร้อมเลขปี พ.ศ., ฮาโลวีน, ลอยกระทง, คริสต์มาส และวันทำงานปกติ) พร้อมปุ่ม 🎨 ลองสลับดูเทศกาล และปุ่ม ⏸/▶ หยุด/เล่นแอนิเมชัน"
 }

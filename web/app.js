@@ -968,6 +968,9 @@ function openLoginModal(isMandatory = false, alertNotice = null) {
   if (modal) {
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+    if (typeof window.startFestiveLoginBanner === 'function') {
+      setTimeout(() => window.startFestiveLoginBanner(), 40);
+    }
     setTimeout(() => { if (userInp) userInp.focus(); }, 150);
   }
 }
@@ -1244,6 +1247,9 @@ function updateEmailProviderDetection() {
 function closeLoginModal() {
   if (isAuthModalMandatory && !getCurrentUser()) {
     return;
+  }
+  if (typeof window.stopFestiveLoginBanner === 'function') {
+    window.stopFestiveLoginBanner();
   }
   const modal = document.getElementById('loginModal');
   if (modal) {

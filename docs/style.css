@@ -1351,6 +1351,74 @@ dialog.native-modal-dialog::backdrop {
   contain-intrinsic-size: auto none auto 110px;
 }
 
+/* Festive Animated Cartoon Login Header */
+.festive-login-stage {
+  position: relative;
+  height: 132px;
+  overflow: hidden;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  background: linear-gradient(180deg, #0f173e 0%, #0f766e 100%);
+}
+
+.festive-login-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.festive-login-overlay {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 14px 6px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.56) 0%, rgba(15, 23, 42, 0) 100%);
+  color: #ffffff;
+}
+
+.festive-login-overlay .modal-title {
+  color: #ffffff;
+  font-size: 1.02rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.festive-greeting-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fef9c3;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  margin-top: 2px;
+}
+
+.festive-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.festive-ctrl-btn {
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(15, 23, 42, 0.48);
+  color: #ffffff;
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.festive-ctrl-btn:hover {
+  background: rgba(15, 23, 42, 0.78);
+}
+
 /* Toast Notifications */
 .toast-container {
   position: fixed;

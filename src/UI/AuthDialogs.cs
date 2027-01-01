@@ -19,7 +19,7 @@ namespace MedicalTextExpander {
         public bool IsStartupGate { get; private set; }
 
         // Navigation & Panels
-        private Panel pnlHeader;
+        private FestiveLoginBanner pnlHeader;
         private Panel pnlTabBar;
         private Panel pnlContent;
         private Button btnTabLogin;
@@ -91,7 +91,7 @@ namespace MedicalTextExpander {
         private void InitializeUI() {
             try { this.Icon = Program.GetAppIcon(); } catch {}
             this.Text = "🔐 เข้าสู่ระบบ / ลงทะเบียนผู้ใช้งาน (Ward Authentication)";
-            this.ClientSize = new Size(460, 560);
+            this.ClientSize = new Size(460, 622);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -99,33 +99,16 @@ namespace MedicalTextExpander {
             this.BackColor = Color.White;
             this.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Regular);
 
-            // 1. Header Banner Panel (Y: 0..68)
-            pnlHeader = new Panel {
+            // 1. Animated Seasonal Cartoon Header Banner (Y: 0..130)
+            pnlHeader = new FestiveLoginBanner {
                 Location = new Point(0, 0),
-                Size = new Size(460, 68),
-                BackColor = Color.FromArgb(13, 148, 136)
+                Size = new Size(460, 130)
             };
-            var lblTitle = new Label {
-                Text = "🏥 Medical & Nursing Text Expander",
-                Font = new Font("Leelawadee UI", 12f, FontStyle.Bold),
-                ForeColor = Color.White,
-                Location = new Point(16, 12),
-                AutoSize = true
-            };
-            var lblSub = new Label {
-                Text = "ระบบบันทึกและจัดการข้อมูลผู้ป่วยรายเตียง (Multi-User Ward System)",
-                Font = new Font("Leelawadee UI", 8.5f),
-                ForeColor = Color.FromArgb(204, 251, 241),
-                Location = new Point(18, 38),
-                AutoSize = true
-            };
-            pnlHeader.Controls.Add(lblTitle);
-            pnlHeader.Controls.Add(lblSub);
             this.Controls.Add(pnlHeader);
 
-            // 2. Tab Bar Panel (Y: 68..112)
+            // 2. Tab Bar Panel (Y: 130..174)
             pnlTabBar = new Panel {
-                Location = new Point(0, 68),
+                Location = new Point(0, 130),
                 Size = new Size(460, 44),
                 BackColor = Color.FromArgb(241, 245, 249)
             };
@@ -156,9 +139,9 @@ namespace MedicalTextExpander {
             pnlTabBar.Controls.Add(btnTabRegister);
             this.Controls.Add(pnlTabBar);
 
-            // 3. Content Panel Container (Y: 112..560)
+            // 3. Content Panel Container (Y: 174..622)
             pnlContent = new Panel {
-                Location = new Point(0, 112),
+                Location = new Point(0, 174),
                 Size = new Size(460, 448),
                 BackColor = Color.White
             };
