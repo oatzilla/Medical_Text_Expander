@@ -1,8 +1,8 @@
 {
-  "version": "2.4.1",
+  "version": "2.4.2",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2027-01-01",
   "release_date": "2027-01-01",
-  "changelog": "- ปรับกฎผู้ช่วย AI สร้างแผนการพยาบาล (GeminiNursingService) ให้หัวข้อ Response / การประเมินผล ประเมินผลลัพธ์สอดคล้องตรงตามกิจกรรมการพยาบาล (Action / NIC) ที่เขียนไว้ด้านบนเป็นข้อย่อยทีละประเด็น และห้ามประเมินนอกเหนือจากกิจกรรมที่ระบุไว้ ครอบคลุมทั้งรูปแบบ DAR มาตรฐาน, DAR แยก 3 เวร และ NANDA-I/NIC/NOC"
+  "changelog": "- ปรับรูปแบบหัวข้อ Response / การประเมินผล ของผู้ช่วย AI สร้างแผนการพยาบาลให้เขียนเป็นข้อความประโยคต่อเนื่องกันในบรรทัดเดียว/ย่อหน้าเดียว (ไม่ต้องแยกเป็นข้อย่อย -) โดยยังคงประเมินผลลัพธ์สอดคล้องตรงตามกิจกรรมการพยาบาล (Action / NIC) ที่เขียนไว้ครบถ้วน"
 }
