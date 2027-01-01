@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 [assembly: System.Reflection.AssemblyTitle("Medical Text Expander")]
 [assembly: System.Reflection.AssemblyDescription("Medical Text Expander for Hospital Ward")]
 [assembly: System.Reflection.AssemblyProduct("Medical Text Expander")]
-[assembly: System.Reflection.AssemblyVersion("2.3.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.5.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("2.3.5")]
+[assembly: System.Reflection.AssemblyVersion("2.3.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.6.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.3.6")]
 
 namespace MedicalTextExpander {
     public class TemplateItem {
@@ -301,7 +301,7 @@ namespace MedicalTextExpander {
     }
 
     public static class AppUpdater {
-        public const string DefaultVersion = "2.3.5";
+        public const string DefaultVersion = "2.3.6";
         private static string _resolvedVersion = null;
 
         public static string CurrentVersion {
@@ -1172,6 +1172,8 @@ namespace MedicalTextExpander {
         private System.Threading.Timer cloudSyncTimer;
         private Dictionary<int, DateTime> lastLocalEditTime = new Dictionary<int, DateTime>();
         private Dictionary<long, long> bedSaveVersions = new Dictionary<long, long>();
+        private Dictionary<long, string> lastSnapshotContentMap = new Dictionary<long, string>();
+        private Dictionary<long, DateTime> lastSnapshotTimeMap = new Dictionary<long, DateTime>();
         private object cloudWriteLock = new object();
         public event Action<int, bool> OnCloudSaveCompleted;
         public event Action<bool> OnCloudStatusChanged;
@@ -1576,7 +1578,12 @@ namespace MedicalTextExpander {
             string editor = currentEditorName;
             long versionKey = ((long)slot * 1000L) + bedNum;
             long myVersion = 1;
+            string previousContent = "";
             lock (syncLock) {
+                string existing;
+                if (cache.TryGetValue(bedNum, out existing) && existing != null) {
+                    previousContent = existing;
+                }
                 cache[bedNum] = content;
                 lastLocalEditTime[bedNum] = DateTime.UtcNow;
                 long prevVer;
@@ -1584,6 +1591,17 @@ namespace MedicalTextExpander {
                     myVersion = prevVer + 1;
                 }
                 bedSaveVersions[versionKey] = myVersion;
+            }
+
+            // Auto-snapshot whenever existing patient text is erased or significantly deleted
+            string prevTrim = (previousContent ?? "").Trim();
+            string newTrim = (content ?? "").Trim();
+            if (!string.IsNullOrEmpty(prevTrim) && !string.Equals(prevTrim, newTrim, StringComparison.Ordinal)) {
+                if (string.IsNullOrEmpty(newTrim)) {
+                    SaveHistorySnapshot(bedNum, "🗑️ สำรองอัตโนมัติก่อนข้อความถูกลบทั้งหมด", previousContent);
+                } else if (prevTrim.Length - newTrim.Length >= 15) {
+                    SaveHistorySnapshot(bedNum, string.Format("✂️ สำรองอัตโนมัติก่อนลบข้อความ (หายไป {0} ตัวอักษร)", prevTrim.Length - newTrim.Length), previousContent);
+                }
             }
 
             // 1. Save local cache (UTF-8 with BOM) - Fast local disk I/O (< 1ms)
@@ -1700,6 +1718,20 @@ namespace MedicalTextExpander {
             if (string.IsNullOrEmpty(content) || string.IsNullOrEmpty(content.Trim())) return;
             content = NormalizeNewlines(content);
             int slot = activeUserSlot;
+            long snapKey = ((long)slot * 1000L) + bedNum;
+            string trimmed = content.Trim();
+            lock (syncLock) {
+                string lastContent;
+                DateTime lastTime;
+                if (lastSnapshotContentMap.TryGetValue(snapKey, out lastContent) &&
+                    lastSnapshotTimeMap.TryGetValue(snapKey, out lastTime) &&
+                    string.Equals(lastContent, trimmed, StringComparison.Ordinal) &&
+                    (DateTime.UtcNow - lastTime).TotalSeconds < 12) {
+                    return;
+                }
+                lastSnapshotContentMap[snapKey] = trimmed;
+                lastSnapshotTimeMap[snapKey] = DateTime.UtcNow;
+            }
             try {
                 string hDir = GetHistoryDir();
                 if (!Directory.Exists(hDir)) Directory.CreateDirectory(hDir);
@@ -1725,67 +1757,92 @@ namespace MedicalTextExpander {
 
         public List<BedHistoryItem> GetBedHistory(int bedNum) {
             int slot = activeUserSlot;
+            List<BedHistoryItem> combined = new List<BedHistoryItem>();
+
+            // 1. Read local history file first so recent/offline snapshots are always available
+            string hDir = GetHistoryDir();
+            string histFile = Path.Combine(hDir, string.Format("bed_{0:D2}_history.txt", bedNum));
+            if (File.Exists(histFile)) {
+                try {
+                    string text = ReadFileSafe(histFile);
+                    string[] blocks = text.Split(new string[] { "=== SNAPSHOT_START ===" }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (string block in blocks) {
+                        int endIdx = block.IndexOf("=== SNAPSHOT_END ===");
+                        string b = (endIdx >= 0 ? block.Substring(0, endIdx) : block).Trim();
+                        if (string.IsNullOrEmpty(b)) continue;
+
+                        DateTime ts = DateTime.Now;
+                        string reason = "บันทึกข้อมูล";
+                        string content = "";
+
+                        using (StringReader sr = new StringReader(b)) {
+                            string line;
+                            bool inContent = false;
+                            StringBuilder contentSb = new StringBuilder();
+                            while ((line = sr.ReadLine()) != null) {
+                                if (!inContent) {
+                                    if (line.StartsWith("Timestamp=")) {
+                                        DateTime dt;
+                                        if (DateTime.TryParse(line.Substring(10).Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out dt)) {
+                                            ts = dt;
+                                        }
+                                    } else if (line.StartsWith("Reason=")) {
+                                        reason = line.Substring(7).Trim();
+                                    } else if (line.StartsWith("=== CONTENT ===")) {
+                                        inContent = true;
+                                    }
+                                } else {
+                                    contentSb.AppendLine(line);
+                                }
+                            }
+                            content = NormalizeNewlines(contentSb.ToString().TrimEnd());
+                        }
+
+                        if (!string.IsNullOrEmpty(content)) {
+                            BedHistoryItem item = new BedHistoryItem();
+                            item.BedNum = bedNum;
+                            item.Timestamp = ts;
+                            item.Reason = reason;
+                            item.Content = content;
+                            combined.Add(item);
+                        }
+                    }
+                } catch {}
+            }
+
+            // 2. Merge Supabase Cloud history (from web/mobile or other PCs)
             if (supabaseClient != null && supabaseClient.IsEnabled) {
                 try {
                     var cloudHist = supabaseClient.FetchHistory(bedNum, slot);
                     if (cloudHist != null && cloudHist.Count > 0) {
-                        return cloudHist;
+                        foreach (var cItem in cloudHist) {
+                            if (cItem == null || string.IsNullOrWhiteSpace(cItem.Content)) continue;
+                            cItem.Content = NormalizeNewlines(cItem.Content.TrimEnd());
+                            combined.Add(cItem);
+                        }
                     }
                 } catch {}
             }
-            List<BedHistoryItem> list = new List<BedHistoryItem>();
-            string hDir = GetHistoryDir();
-            string histFile = Path.Combine(hDir, string.Format("bed_{0:D2}_history.txt", bedNum));
-            if (!File.Exists(histFile)) return list;
 
-            try {
-                string text = ReadFileSafe(histFile);
-                string[] blocks = text.Split(new string[] { "=== SNAPSHOT_START ===" }, StringSplitOptions.RemoveEmptyEntries);
-                foreach (string block in blocks) {
-                    int endIdx = block.IndexOf("=== SNAPSHOT_END ===");
-                    string b = (endIdx >= 0 ? block.Substring(0, endIdx) : block).Trim();
-                    if (string.IsNullOrEmpty(b)) continue;
-
-                    DateTime ts = DateTime.Now;
-                    string reason = "บันทึกข้อมูล";
-                    string content = "";
-
-                    using (StringReader sr = new StringReader(b)) {
-                        string line;
-                        bool inContent = false;
-                        StringBuilder contentSb = new StringBuilder();
-                        while ((line = sr.ReadLine()) != null) {
-                            if (!inContent) {
-                                if (line.StartsWith("Timestamp=")) {
-                                    DateTime dt;
-                                    if (DateTime.TryParse(line.Substring(10).Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out dt)) {
-                                        ts = dt;
-                                    }
-                                } else if (line.StartsWith("Reason=")) {
-                                    reason = line.Substring(7).Trim();
-                                } else if (line.StartsWith("=== CONTENT ===")) {
-                                    inContent = true;
-                                }
-                            } else {
-                                contentSb.AppendLine(line);
-                            }
-                        }
-                        content = contentSb.ToString().TrimEnd();
-                    }
-
-                    if (!string.IsNullOrEmpty(content)) {
-                        BedHistoryItem item = new BedHistoryItem();
-                        item.BedNum = bedNum;
-                        item.Timestamp = ts;
-                        item.Reason = reason;
-                        item.Content = content;
-                        list.Add(item);
+            // 3. Sort newest first and deduplicate identical snapshots captured within 90 seconds
+            combined.Sort((a, b) => b.Timestamp.CompareTo(a.Timestamp));
+            List<BedHistoryItem> result = new List<BedHistoryItem>();
+            foreach (var item in combined) {
+                bool isDup = false;
+                string norm = (item.Content ?? "").Trim();
+                for (int i = 0; i < result.Count; i++) {
+                    if (Math.Abs((result[i].Timestamp - item.Timestamp).TotalSeconds) <= 90 &&
+                        string.Equals((result[i].Content ?? "").Trim(), norm, StringComparison.Ordinal)) {
+                        isDup = true;
+                        break;
                     }
                 }
-            } catch {}
-
-            list.Reverse(); // Newest first
-            return list;
+                if (!isDup) {
+                    result.Add(item);
+                    if (result.Count >= 80) break;
+                }
+            }
+            return result;
         }
 
         public string GetLocalFilePath(int bedNum) {
@@ -1899,6 +1956,21 @@ namespace MedicalTextExpander {
             if (!string.IsNullOrEmpty(adminPassword) && trimmed == adminPassword) return true;
             string hash = WardUserManager.HashPassword(trimmed);
             if (!string.IsNullOrEmpty(adminPasswordHash) && string.Equals(hash, adminPasswordHash, StringComparison.OrdinalIgnoreCase)) return true;
+            if (userManager != null) {
+                try {
+                    var allUsers = userManager.GetAllUsers();
+                    if (allUsers != null) {
+                        foreach (var u in allUsers) {
+                            if (u != null && u.IsActive &&
+                                (string.Equals(u.Role, "admin", StringComparison.OrdinalIgnoreCase) || u.UserSlot == 0) &&
+                                !string.IsNullOrEmpty(u.PasswordHash) &&
+                                string.Equals(u.PasswordHash, hash, StringComparison.OrdinalIgnoreCase)) {
+                                return true;
+                            }
+                        }
+                    }
+                } catch {}
+            }
             return false;
         }
 
@@ -2601,7 +2673,7 @@ namespace MedicalTextExpander {
                     }
                 }
 
-                string combinedContent = "{\"version\":\"2.3.5\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
+                string combinedContent = "{\"version\":\"2.3.6\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
                 SupabaseSyncClient client = new SupabaseSyncClient(supabaseUrl, supabaseKey, totalBeds);
                 string who = (userManager != null && userManager.CurrentUser != null) ? userManager.CurrentUser.Username : "Desktop Admin";
                 bool ok = client.SaveRow102TemplatesJson(combinedContent, who);
@@ -2869,7 +2941,16 @@ namespace MedicalTextExpander {
             if (replace) {
                 bedNotesForm.ReplaceNoteExternal(content);
             } else {
-                bedNotesForm.InsertSnippetExternal(content);
+                bedNotesForm.AppendSnippetExternal(content, "📋 สำรองก่อนแทรกเทมเพลตต่อท้าย");
+            }
+        }
+
+        public void RefreshBedNotesView(int bedNum) {
+            if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
+                bedNotesForm.ReloadBedFromManager(bedNum);
+                bedNotesForm.ShowAndFocus(bedNum);
+            } else {
+                ShowBedNotes(bedNum);
             }
         }
 
@@ -2948,25 +3029,33 @@ namespace MedicalTextExpander {
             }
         }
 
-        public void InsertToBedNote(int bedNum, string snippet, string customNotice = null) {
+        public void InsertToBedNote(int bedNum, string snippet, string customNotice = null, string historyReason = null) {
             if (bedNum < 1 || bedNum > totalBeds || string.IsNullOrEmpty(snippet)) return;
+            string cleanSnippet = BedNotesManager.NormalizeNewlines(snippet).Trim();
+            if (string.IsNullOrEmpty(cleanSnippet)) return;
+            string reason = string.IsNullOrEmpty(historyReason) ? "สำรองก่อนแทรกข้อมูลต่อท้ายเตียง" : historyReason;
 
             if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
                 if (bedNotesForm.CurrentBed != bedNum) {
                     bedNotesForm.SelectBed(bedNum);
                 }
-                bedNotesForm.InsertSnippetExternal(snippet);
-                bedNotesForm.ShowAndFocus(bedNum);
+                bedNotesForm.AppendSnippetExternal(cleanSnippet, reason);
+                bedNotesForm.ShowAndFocus(bedNum, true);
             } else {
                 string cur = bedNotesManager != null ? bedNotesManager.GetBedNote(bedNum) : "";
-                string updated = string.IsNullOrEmpty(cur) ? snippet : cur + "\r\n\r\n" + snippet;
+                if (bedNotesManager != null && !string.IsNullOrWhiteSpace(cur)) {
+                    bedNotesManager.SaveHistorySnapshot(bedNum, reason, cur);
+                }
+                string updated = string.IsNullOrWhiteSpace(cur) ? cleanSnippet : cur.TrimEnd() + "\r\n\r\n" + cleanSnippet;
                 if (bedNotesManager != null) {
                     bedNotesManager.SaveBedNote(bedNum, updated);
                 }
                 ShowBedNotes(bedNum);
             }
-            ShowNotification(!string.IsNullOrEmpty(customNotice) ? customNotice : string.Format("บันทึกข้อมูลลงเตียง {0:D2} เรียบร้อยแล้ว", bedNum));
+            ShowNotification(!string.IsNullOrEmpty(customNotice) ? customNotice : string.Format("ต่อท้ายข้อมูลลงเตียง {0:D2} เรียบร้อยแล้ว", bedNum));
         }
+
+        private bool isLoggingOut = false;
 
         public bool PromptAdminPassword(IWin32Window owner = null) {
             if (userManager != null && userManager.IsAdminLoggedIn) return true;
@@ -2987,35 +3076,43 @@ namespace MedicalTextExpander {
         }
 
         public void Logout(string timeoutNotice = null) {
-            if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
-                try {
-                    bedNotesForm.FlushSave();
-                    bedNotesForm.Hide();
-                } catch {}
-            }
-            if (userManager != null) {
-                userManager.Logout();
-            }
-            if (paletteForm != null && !paletteForm.IsDisposed) paletteForm.Hide();
-            if (nicNocForm != null && !nicNocForm.IsDisposed) nicNocForm.Hide();
-            if (aiNursingForm != null && !aiNursingForm.IsDisposed) aiNursingForm.Hide();
-            if (calculatorForm != null && !calculatorForm.IsDisposed) calculatorForm.Hide();
-            if (stickyReminderForm != null && !stickyReminderForm.IsDisposed) stickyReminderForm.Hide();
-            if (historyViewerForm != null && !historyViewerForm.IsDisposed) historyViewerForm.Hide();
-
-            using (var dlg = new LoginRegisterDialog(this, isStartupGate: true, alertNotice: timeoutNotice)) {
-                if (dlg.ShowDialog() == DialogResult.OK && userManager != null && userManager.CurrentUser != null) {
-                    var u = userManager.ActiveWorkspaceUser;
-                    bedNotesManager.SetActiveWorkspace(u.UserSlot, u.Username, u.DisplayName);
-                    ShowBedNotes();
-                } else {
-                    Exit();
+            if (isLoggingOut) return;
+            isLoggingOut = true;
+            try {
+                if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
+                    try {
+                        bedNotesForm.FlushSave();
+                        bedNotesForm.Hide();
+                    } catch {}
                 }
+                if (userManager != null) {
+                    userManager.Logout();
+                }
+                if (paletteForm != null && !paletteForm.IsDisposed) paletteForm.Hide();
+                if (nicNocForm != null && !nicNocForm.IsDisposed) nicNocForm.Hide();
+                if (aiNursingForm != null && !aiNursingForm.IsDisposed) aiNursingForm.Hide();
+                if (calculatorForm != null && !calculatorForm.IsDisposed) calculatorForm.Hide();
+                if (stickyReminderForm != null && !stickyReminderForm.IsDisposed) stickyReminderForm.Hide();
+                if (historyViewerForm != null && !historyViewerForm.IsDisposed) historyViewerForm.Hide();
+
+                using (var dlg = new LoginRegisterDialog(this, isStartupGate: true, alertNotice: timeoutNotice)) {
+                    if (dlg.ShowDialog() == DialogResult.OK && userManager != null && userManager.CurrentUser != null) {
+                        var u = userManager.ActiveWorkspaceUser;
+                        bedNotesManager.SetActiveWorkspace(u.UserSlot, u.Username, u.DisplayName);
+                        ShowBedNotes();
+                    } else {
+                        Exit();
+                    }
+                }
+            } finally {
+                isLoggingOut = false;
             }
         }
 
         public void ShowUserManagement(IWin32Window owner = null) {
-            if (!PromptAdminPassword(owner)) return;
+            using (AdminPasswordDialog dlg = new AdminPasswordDialog(this, "กรุณากรอกรหัสผ่านผู้ดูแลระบบเพื่อเข้าสู่หน้าจัดการผู้ใช้:")) {
+                if (dlg.ShowDialog(owner) != DialogResult.OK) return;
+            }
             using (var dlg = new UserManagementDialog(this)) {
                 dlg.ShowDialog(owner);
             }
@@ -8059,13 +8156,16 @@ namespace MedicalTextExpander {
             pnlBottom.Controls.Add(btnInsertTime);
 
             btnHistory = new Button();
-            btnHistory.Text = "📜 ประวัติเตียง";
-            btnHistory.Size = new Size(110, 34);
+            btnHistory.Text = "📜 ประวัติ/กู้คืน";
+            btnHistory.Size = new Size(115, 34);
             btnHistory.BackColor = Color.FromArgb(225, 228, 238);
             btnHistory.FlatStyle = FlatStyle.Flat;
             btnHistory.Font = new Font("Segoe UI", 9f);
             btnHistory.Cursor = Cursors.Hand;
-            btnHistory.Click += (s, e) => context.ShowBedHistory(currentBed);
+            btnHistory.Click += (s, e) => {
+                FlushSave();
+                context.ShowBedHistory(currentBed);
+            };
             pnlBottom.Controls.Add(btnHistory);
 
             btnSwapBed = new Button();
@@ -8116,15 +8216,20 @@ namespace MedicalTextExpander {
 
 
             btnClose = new Button();
-            btnClose.Text = "ปิด (Esc)";
-            btnClose.Size = new Size(80, 34);
-            btnClose.BackColor = Color.FromArgb(225, 228, 238);
+            btnClose.Text = "🚪 ออกจากระบบ (Esc)";
+            btnClose.Size = new Size(132, 34);
+            btnClose.BackColor = Color.FromArgb(254, 226, 226);
+            btnClose.ForeColor = Color.FromArgb(185, 28, 28);
             btnClose.FlatStyle = FlatStyle.Flat;
-            btnClose.Font = new Font("Segoe UI", 9f);
+            btnClose.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
             btnClose.Cursor = Cursors.Hand;
             btnClose.Click += (s, e) => {
                 FlushSave();
-                this.Hide();
+                if (context != null) {
+                    context.Logout();
+                } else {
+                    this.Hide();
+                }
             };
             pnlBottom.Controls.Add(btnClose);
 
@@ -8431,8 +8536,14 @@ namespace MedicalTextExpander {
             this.KeyPreview = true;
             this.KeyDown += (s, e) => {
                 if (e.KeyCode == Keys.Escape) {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
                     FlushSave();
-                    this.Hide();
+                    if (context != null) {
+                        this.BeginInvoke(new Action(() => context.Logout()));
+                    } else {
+                        this.Hide();
+                    }
                 } else if (e.Control && (e.KeyCode == Keys.Oemplus || e.KeyCode == Keys.Add)) {
                     AdjustFontSize(1.0f);
                     e.Handled = true;
@@ -8452,7 +8563,11 @@ namespace MedicalTextExpander {
                 FlushSave();
                 if (e.CloseReason == CloseReason.UserClosing) {
                     e.Cancel = true;
-                    this.Hide();
+                    if (context != null) {
+                        this.BeginInvoke(new Action(() => context.Logout()));
+                    } else {
+                        this.Hide();
+                    }
                 }
             };
 
@@ -8900,8 +9015,8 @@ namespace MedicalTextExpander {
         private void RepositionBottomControls() {
             if (pnlBottom == null) return;
             int w = pnlBottom.ClientSize.Width;
-            bool isVeryNarrow = (w < 720);
-            bool isNarrow = (w < 920);
+            bool isVeryNarrow = (w < 760);
+            bool isNarrow = (w < 1080);
 
             if (isVeryNarrow) {
                 btnCopy.Text = "คัดลอก";
@@ -8920,15 +9035,15 @@ namespace MedicalTextExpander {
                     btnManageUsers.Text = "👥";
                     btnManageUsers.Size = new Size(36, 34);
                 }
-                btnClose.Text = "ปิด";
-                btnClose.Size = new Size(46, 34);
+                btnClose.Text = "🚪 ออก";
+                btnClose.Size = new Size(64, 34);
             } else if (isNarrow) {
                 btnCopy.Text = "📋 คัดลอก";
                 btnCopy.Size = new Size(75, 34);
                 btnInsertTime.Text = "🕒 เวลา";
                 btnInsertTime.Size = new Size(60, 34);
                 btnHistory.Text = "📜 ประวัติ";
-                btnHistory.Size = new Size(75, 34);
+                btnHistory.Size = new Size(78, 34);
                 btnSwapBed.Text = "🔄 สลับ/ย้าย";
                 btnSwapBed.Size = new Size(88, 34);
                 btnClear.Text = "🗑️ ล้าง";
@@ -8939,27 +9054,27 @@ namespace MedicalTextExpander {
                     btnManageUsers.Text = "👥 ผู้ใช้";
                     btnManageUsers.Size = new Size(70, 34);
                 }
-                btnClose.Text = "ปิด";
-                btnClose.Size = new Size(50, 34);
+                btnClose.Text = "🚪 ออก (Esc)";
+                btnClose.Size = new Size(92, 34);
             } else {
                 btnCopy.Text = "📋 คัดลอก (Copy)";
                 btnCopy.Size = new Size(115, 34);
                 btnInsertTime.Text = "🕒 ใส่วันที่/เวลา";
                 btnInsertTime.Size = new Size(110, 34);
-                btnHistory.Text = "📜 ประวัติเตียงย้อนหลัง";
-                btnHistory.Size = new Size(135, 34);
+                btnHistory.Text = "📜 ประวัติ/กู้คืน";
+                btnHistory.Size = new Size(118, 34);
                 btnSwapBed.Text = "🔄 สลับ/ย้ายเตียง";
-                btnSwapBed.Size = new Size(125, 34);
+                btnSwapBed.Size = new Size(122, 34);
                 btnClear.Text = "🗑️ ล้างข้อมูลเตียงนี้";
                 btnClear.Size = new Size(125, 34);
                 btnSyncSettings.Text = "⚙️ ตั้งค่าระบบ Cloud";
-                btnSyncSettings.Size = new Size(135, 34);
+                btnSyncSettings.Size = new Size(132, 34);
                 if (btnManageUsers != null) {
                     btnManageUsers.Text = "👥 จัดการผู้ใช้";
                     btnManageUsers.Size = new Size(100, 34);
                 }
-                btnClose.Text = "ปิด (Esc)";
-                btnClose.Size = new Size(80, 34);
+                btnClose.Text = "🚪 ออกจากระบบ (Esc)";
+                btnClose.Size = new Size(135, 34);
             }
 
             int lx = 10;
@@ -9056,10 +9171,9 @@ namespace MedicalTextExpander {
                 context.ShowUserLogin(this);
             });
             menu.Items.Add("🚪 ออกจากระบบ (Logout)", null, (s, e) => {
-                if (MessageBox.Show(this, "ต้องการออกจากระบบใช่หรือไม่?", "ยืนยันการออกจากระบบ", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) {
-                    if (context != null) {
-                        context.Logout();
-                    }
+                FlushSave();
+                if (context != null) {
+                    context.Logout();
                 }
             });
             menu.Show(btnUserAccount, new Point(0, btnUserAccount.Height));
@@ -9210,7 +9324,11 @@ namespace MedicalTextExpander {
             UpdateCharCount();
             RefreshAllBedButtons();
             try {
-                if (txtNote.CanFocus) txtNote.Focus();
+                if (txtNote.CanFocus) {
+                    txtNote.Focus();
+                    txtNote.SelectionStart = txtNote.TextLength;
+                    txtNote.SelectionLength = 0;
+                }
             } catch {}
         }
 
@@ -9624,19 +9742,76 @@ namespace MedicalTextExpander {
                 } catch {}
                 return;
             }
+            string existing = txtNote.Text ?? "";
+            if (!string.IsNullOrWhiteSpace(existing)) {
+                manager.SaveHistorySnapshot(currentBed, "สำรองก่อนแทนที่ข้อมูลเตียง", existing);
+            }
             txtNote.Text = BedNotesManager.NormalizeNewlines(text ?? "");
+            txtNote.SelectionStart = txtNote.TextLength;
+            txtNote.SelectionLength = 0;
+            isDirty = true;
             FlushSave();
         }
 
-        public void InsertSnippetExternal(string snippet) {
-            if (this.IsDisposed || !this.IsHandleCreated) return;
+        public void AppendSnippetExternal(string snippet, string historyReason = null) {
+            if (this.IsDisposed || !this.IsHandleCreated || string.IsNullOrEmpty(snippet)) return;
             if (this.InvokeRequired) {
                 try {
-                    this.BeginInvoke(new Action(() => InsertSnippetExternal(snippet)));
+                    this.BeginInvoke(new Action(() => AppendSnippetExternal(snippet, historyReason)));
                 } catch {}
                 return;
             }
-            InsertSnippetAtCursor(snippet);
+            string cleanSnippet = BedNotesManager.NormalizeNewlines(snippet).Trim();
+            if (string.IsNullOrEmpty(cleanSnippet)) return;
+
+            string existing = BedNotesManager.NormalizeNewlines(txtNote.Text ?? "");
+            if (!string.IsNullOrWhiteSpace(existing)) {
+                manager.SaveHistorySnapshot(currentBed, string.IsNullOrEmpty(historyReason) ? "สำรองก่อนแทรกข้อมูลต่อท้าย" : historyReason, existing);
+            }
+
+            string updated = string.IsNullOrWhiteSpace(existing)
+                ? cleanSnippet
+                : existing.TrimEnd() + "\r\n\r\n" + cleanSnippet;
+
+            isSuppressingEvents = true;
+            txtNote.Text = updated;
+            isSuppressingEvents = false;
+
+            txtNote.SelectionStart = txtNote.TextLength;
+            txtNote.SelectionLength = 0;
+            txtNote.ScrollToCaret();
+
+            isDirty = true;
+            UpdateCharCount();
+            FlushSave();
+        }
+
+        public void ReloadBedFromManager(int bedNum) {
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+            if (this.InvokeRequired) {
+                try {
+                    this.BeginInvoke(new Action(() => ReloadBedFromManager(bedNum)));
+                } catch {}
+                return;
+            }
+            int total = (context != null) ? context.TotalBeds : 30;
+            if (bedNum < 1 || bedNum > total) return;
+            if (bedNum != currentBed) {
+                SelectBed(bedNum);
+                return;
+            }
+            isSuppressingEvents = true;
+            txtNote.Text = BedNotesManager.NormalizeNewlines(manager.GetBedNote(currentBed));
+            txtNote.SelectionStart = txtNote.TextLength;
+            txtNote.SelectionLength = 0;
+            isSuppressingEvents = false;
+            isDirty = false;
+            UpdateCharCount();
+            RefreshAllBedButtons();
+        }
+
+        public void InsertSnippetExternal(string snippet) {
+            AppendSnippetExternal(snippet, "สำรองก่อนแทรกข้อมูลต่อท้าย");
         }
 
         private void InsertDateTimeAtCursor() {
@@ -9731,14 +9906,14 @@ namespace MedicalTextExpander {
             RefreshAllBedButtons();
         }
 
-        public void ShowAndFocus(int targetBed = -1) {
+        public void ShowAndFocus(int targetBed = -1, bool moveCaretToEnd = false) {
             IntPtr fg = GetForegroundWindow();
             if (fg != IntPtr.Zero && fg != this.Handle) {
                 lastActiveWindow = fg;
             }
 
             int total = (context != null) ? context.TotalBeds : 30;
-            if (targetBed >= 1 && targetBed <= total) {
+            if (targetBed >= 1 && targetBed <= total && targetBed != currentBed) {
                 SelectBed(targetBed);
             } else {
                 RefreshAllBedButtons();
@@ -9751,6 +9926,11 @@ namespace MedicalTextExpander {
             this.BringToFront();
             this.Activate();
             txtNote.Focus();
+            txtNote.SelectionStart = txtNote.TextLength;
+            txtNote.SelectionLength = 0;
+            if (moveCaretToEnd) {
+                txtNote.ScrollToCaret();
+            }
 
             UpdateBedButtonSizes();
             RepositionTopControls();
@@ -11665,20 +11845,23 @@ namespace MedicalTextExpander {
     public class AdminPasswordDialog : Form {
         private ExpanderContext context;
         private string correctPassword;
+        private string customPromptText;
         private TextBox txtPassword;
         private Label lblError;
         private Button btnOk;
         private Button btnCancel;
         private Button btnTogglePass;
 
-        public AdminPasswordDialog(ExpanderContext ctx) {
+        public AdminPasswordDialog(ExpanderContext ctx, string promptText = null) {
             context = ctx;
+            customPromptText = promptText;
             if (ctx != null) correctPassword = ctx.AdminPassword;
             InitializeUI();
         }
 
-        public AdminPasswordDialog(string targetPassword) {
+        public AdminPasswordDialog(string targetPassword, string promptText = null) {
             correctPassword = targetPassword;
+            customPromptText = promptText;
             InitializeUI();
         }
 
@@ -11709,7 +11892,7 @@ namespace MedicalTextExpander {
             this.Controls.Add(pnlHeader);
 
             Label lblPrompt = new Label();
-            lblPrompt.Text = "กรุณากรอกรหัสผ่านเพื่อเข้าสู่การตั้งค่าโปรแกรม:";
+            lblPrompt.Text = string.IsNullOrEmpty(customPromptText) ? "กรุณากรอกรหัสผ่านเพื่อเข้าสู่การตั้งค่าโปรแกรม:" : customPromptText;
             lblPrompt.Location = new Point(20, 65);
             lblPrompt.AutoSize = true;
             lblPrompt.ForeColor = Color.FromArgb(51, 65, 85);
@@ -11744,7 +11927,7 @@ namespace MedicalTextExpander {
             this.Controls.Add(lblError);
 
             btnOk = new Button();
-            btnOk.Text = "เข้าสู่การตั้งค่า (OK)";
+            btnOk.Text = "ยืนยันรหัสผ่าน (OK)";
             btnOk.Location = new Point(155, 155);
             btnOk.Size = new Size(140, 34);
             btnOk.BackColor = Color.FromArgb(13, 148, 136);
@@ -12255,9 +12438,12 @@ namespace MedicalTextExpander {
         private TextBox txtPreview;
         private Label lblDetails;
         private Label lblStatus;
+        private CheckBox chkDeletedOnly;
         private Button btnRestore;
+        private Button btnAppendRestore;
         private Button btnCopy;
         private Button btnClose;
+        private List<BedHistoryItem> allSnapshots = new List<BedHistoryItem>();
         private List<BedHistoryItem> currentList = new List<BedHistoryItem>();
 
         public BedHistoryViewerForm(ExpanderContext ctx, BedNotesManager mgr) {
@@ -12268,8 +12454,8 @@ namespace MedicalTextExpander {
 
         private void InitializeUI() {
             this.Text = "📜 ประวัติข้อมูลเตียงย้อนหลังและการกู้คืน (Bed History & Recovery)";
-            this.Size = new Size(860, 600);
-            this.MinimumSize = new Size(700, 480);
+            this.Size = new Size(940, 620);
+            this.MinimumSize = new Size(780, 500);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.Font = new Font("Segoe UI", 9.5f);
             this.BackColor = Color.FromArgb(248, 250, 252);
@@ -12336,39 +12522,50 @@ namespace MedicalTextExpander {
 
             this.Controls.Add(pnlTop);
 
-            // Bottom Panel
+            // Bottom Status + Action Panel
             Panel pnlBottom = new Panel();
             pnlBottom.Dock = DockStyle.Bottom;
-            pnlBottom.Height = 52;
+            pnlBottom.Height = 76;
             pnlBottom.BackColor = Color.FromArgb(241, 245, 249);
-            pnlBottom.Padding = new Padding(12, 8, 12, 8);
+            pnlBottom.Padding = new Padding(12, 6, 12, 8);
 
             lblStatus = new Label();
             lblStatus.Text = "พร้อมใช้งาน";
-            lblStatus.Font = new Font("Segoe UI", 9f);
+            lblStatus.Font = new Font("Segoe UI", 8.75f);
             lblStatus.ForeColor = Color.FromArgb(71, 85, 105);
-            lblStatus.Location = new Point(14, 16);
-            lblStatus.AutoSize = true;
+            lblStatus.Location = new Point(14, 5);
+            lblStatus.Size = new Size(890, 20);
+            lblStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            lblStatus.AutoEllipsis = true;
             pnlBottom.Controls.Add(lblStatus);
 
             btnRestore = new Button();
-            btnRestore.Text = "📥 กู้คืนข้อมูลมายังเตียงนี้ (Restore)";
-            btnRestore.Size = new Size(220, 36);
-            btnRestore.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-            btnRestore.Location = new Point(330, 8);
+            btnRestore.Text = "📥 กู้คืนแทนที่ทั้งเตียง";
+            btnRestore.Size = new Size(175, 36);
             btnRestore.BackColor = Color.FromArgb(13, 148, 136);
             btnRestore.ForeColor = Color.White;
             btnRestore.FlatStyle = FlatStyle.Flat;
-            btnRestore.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            btnRestore.FlatAppearance.BorderSize = 0;
+            btnRestore.Font = new Font("Segoe UI", 9.25f, FontStyle.Bold);
             btnRestore.Cursor = Cursors.Hand;
-            btnRestore.Click += (s, e) => RestoreSelectedSnapshot();
+            btnRestore.Click += (s, e) => RestoreSelectedSnapshot(false);
             pnlBottom.Controls.Add(btnRestore);
 
+            btnAppendRestore = new Button();
+            btnAppendRestore.Text = "➕ นำมาต่อท้ายเตียงปัจจุบัน";
+            btnAppendRestore.Size = new Size(190, 36);
+            btnAppendRestore.BackColor = Color.FromArgb(37, 99, 235);
+            btnAppendRestore.ForeColor = Color.White;
+            btnAppendRestore.FlatStyle = FlatStyle.Flat;
+            btnAppendRestore.FlatAppearance.BorderSize = 0;
+            btnAppendRestore.Font = new Font("Segoe UI", 9.25f, FontStyle.Bold);
+            btnAppendRestore.Cursor = Cursors.Hand;
+            btnAppendRestore.Click += (s, e) => RestoreSelectedSnapshot(true);
+            pnlBottom.Controls.Add(btnAppendRestore);
+
             btnCopy = new Button();
-            btnCopy.Text = "📋 คัดลอกข้อความ (Copy)";
-            btnCopy.Size = new Size(160, 36);
-            btnCopy.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-            btnCopy.Location = new Point(560, 8);
+            btnCopy.Text = "📋 คัดลอกข้อความ";
+            btnCopy.Size = new Size(135, 36);
             btnCopy.BackColor = Color.FromArgb(226, 232, 240);
             btnCopy.FlatStyle = FlatStyle.Flat;
             btnCopy.Font = new Font("Segoe UI", 9f);
@@ -12378,15 +12575,26 @@ namespace MedicalTextExpander {
 
             btnClose = new Button();
             btnClose.Text = "ปิด (Esc)";
-            btnClose.Size = new Size(95, 36);
-            btnClose.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-            btnClose.Location = new Point(730, 8);
+            btnClose.Size = new Size(88, 36);
             btnClose.BackColor = Color.FromArgb(226, 232, 240);
             btnClose.FlatStyle = FlatStyle.Flat;
             btnClose.Font = new Font("Segoe UI", 9f);
             btnClose.Cursor = Cursors.Hand;
             btnClose.Click += (s, e) => this.Close();
             pnlBottom.Controls.Add(btnClose);
+
+            Action layoutBottomButtons = () => {
+                int rx = pnlBottom.ClientSize.Width - 12;
+                btnClose.Location = new Point(rx - btnClose.Width, 30);
+                rx -= (btnClose.Width + 8);
+                btnCopy.Location = new Point(rx - btnCopy.Width, 30);
+                rx -= (btnCopy.Width + 8);
+                btnAppendRestore.Location = new Point(rx - btnAppendRestore.Width, 30);
+                rx -= (btnAppendRestore.Width + 8);
+                btnRestore.Location = new Point(Math.Max(12, rx - btnRestore.Width), 30);
+            };
+            pnlBottom.Resize += (s, e) => layoutBottomButtons();
+            layoutBottomButtons();
 
             this.Controls.Add(pnlBottom);
 
@@ -12400,16 +12608,25 @@ namespace MedicalTextExpander {
             // Panel 1: List of snapshots
             Panel pnlListHeader = new Panel();
             pnlListHeader.Dock = DockStyle.Top;
-            pnlListHeader.Height = 32;
+            pnlListHeader.Height = 56;
             pnlListHeader.BackColor = Color.FromArgb(226, 232, 240);
 
             Label lblListHeader = new Label();
             lblListHeader.Text = "🕒 ประวัติและเวอร์ชันย้อนหลัง (ใหม่สุดอยู่บน):";
             lblListHeader.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             lblListHeader.ForeColor = Color.FromArgb(30, 41, 59);
-            lblListHeader.Location = new Point(8, 7);
+            lblListHeader.Location = new Point(8, 6);
             lblListHeader.AutoSize = true;
             pnlListHeader.Controls.Add(lblListHeader);
+
+            chkDeletedOnly = new CheckBox();
+            chkDeletedOnly.Text = "🗑️ เฉพาะรายการที่ถูกลบ / ล้าง / ก่อนแทรก";
+            chkDeletedOnly.Font = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+            chkDeletedOnly.ForeColor = Color.FromArgb(185, 28, 28);
+            chkDeletedOnly.Location = new Point(8, 28);
+            chkDeletedOnly.AutoSize = true;
+            chkDeletedOnly.CheckedChanged += (s, e) => ApplyHistoryFilter();
+            pnlListHeader.Controls.Add(chkDeletedOnly);
 
             lstSnapshots = new ListBox();
             lstSnapshots.Dock = DockStyle.Fill;
@@ -12518,27 +12735,44 @@ namespace MedicalTextExpander {
 
         private void LoadHistoryForBed(int bedNum) {
             currentBed = bedNum;
+            lblDetails.Text = string.Format("ประวัติของ เตียง {0}:", currentBed);
+            if (manager == null) return;
+            allSnapshots = manager.GetBedHistory(bedNum);
+            ApplyHistoryFilter();
+        }
+
+        private void ApplyHistoryFilter() {
             lstSnapshots.Items.Clear();
             txtPreview.Text = "";
-            lblDetails.Text = string.Format("ประวัติของ เตียง {0}:", currentBed);
-
-            if (manager == null) return;
-            currentList = manager.GetBedHistory(bedNum);
+            bool onlyDeleted = (chkDeletedOnly != null && chkDeletedOnly.Checked);
+            currentList = new List<BedHistoryItem>();
+            foreach (var item in allSnapshots) {
+                if (!onlyDeleted) {
+                    currentList.Add(item);
+                } else {
+                    string r = item.Reason ?? "";
+                    if (r.Contains("ลบ") || r.Contains("ล้าง") || r.Contains("Clear") || r.Contains("ก่อน") || r.Contains("สำรอง") || r.Contains("ย้าย") || r.Contains("สลับ")) {
+                        currentList.Add(item);
+                    }
+                }
+            }
 
             if (currentList.Count == 0) {
-                lstSnapshots.Items.Add("(ยังไม่มีประวัติย้อนหลังของเตียงนี้)");
-                lblStatus.Text = string.Format("เตียง {0}: ไม่พบประวัติสำรอง (ระบบจะเริ่มบันทึกประวัติทันทีเมื่อมีการล้างเตียงหรือแก้ไขข้อมูล)", bedNum);
+                lstSnapshots.Items.Add(onlyDeleted ? "(ไม่พบรายการที่ถูกลบ/ล้างของเตียงนี้)" : "(ยังไม่มีประวัติย้อนหลังของเตียงนี้)");
+                lblStatus.Text = string.Format("เตียง {0}: ไม่พบประวัติสำรอง (ระบบจะสำรองอัตโนมัติทันทีเมื่อมีการลบข้อความ ล้างเตียง หรือแทรกข้อมูล)", currentBed);
                 lblStatus.ForeColor = Color.FromArgb(100, 116, 139);
                 btnRestore.Enabled = false;
+                if (btnAppendRestore != null) btnAppendRestore.Enabled = false;
                 btnCopy.Enabled = false;
             } else {
                 foreach (BedHistoryItem item in currentList) {
                     lstSnapshots.Items.Add(item.DisplayText);
                 }
                 lstSnapshots.SelectedIndex = 0;
-                lblStatus.Text = string.Format("เตียง {0}: พบประวัติย้อนหลัง {1} รายการ", bedNum, currentList.Count);
+                lblStatus.Text = string.Format("เตียง {0}: พบประวัติย้อนหลัง {1} รายการ (ทั้งหมด {2} รายการ)", currentBed, currentList.Count, allSnapshots.Count);
                 lblStatus.ForeColor = Color.FromArgb(15, 118, 110);
                 btnRestore.Enabled = true;
+                if (btnAppendRestore != null) btnAppendRestore.Enabled = true;
                 btnCopy.Enabled = true;
             }
         }
@@ -12551,35 +12785,48 @@ namespace MedicalTextExpander {
                 lblDetails.Text = string.Format("📌 บันทึกเมื่อ: {0:dd/MM/yyyy HH:mm:ss} | สาเหตุ: {1} | ขนาด: {2} ตัวอักษร", 
                     item.Timestamp, item.Reason, item.CharCount);
                 btnRestore.Enabled = true;
+                if (btnAppendRestore != null) btnAppendRestore.Enabled = true;
                 btnCopy.Enabled = true;
             } else {
                 txtPreview.Text = "";
                 btnRestore.Enabled = false;
+                if (btnAppendRestore != null) btnAppendRestore.Enabled = false;
                 btnCopy.Enabled = false;
             }
         }
 
-        private void RestoreSelectedSnapshot() {
+        private void RestoreSelectedSnapshot(bool appendMode) {
             int idx = lstSnapshots.SelectedIndex;
             if (idx < 0 || idx >= currentList.Count) return;
 
             BedHistoryItem item = currentList[idx];
+            string promptMsg = appendMode
+                ? string.Format("ต้องการนำข้อมูลเวอร์ชัน '{0}'\nไปต่อท้ายข้อมูลปัจจุบันของ 'เตียง {1}' หรือไม่?\n\n(ข้อมูลปัจจุบันจะยังคงอยู่ครบทั้งหมด)",
+                    item.Timestamp.ToString("dd/MM/yyyy HH:mm:ss"), currentBed)
+                : string.Format("ต้องการกู้คืนข้อมูลเวอร์ชัน '{0}'\nกลับมาแทนที่ข้อมูลปัจจุบันของ 'เตียง {1}' หรือไม่?\n\n(ข้อมูลปัจจุบันจะถูกบันทึกสำรองไว้ในประวัติก่อนกู้คืน เพื่อป้องกันข้อมูลสูญหาย)",
+                    item.Timestamp.ToString("dd/MM/yyyy HH:mm:ss"), currentBed);
+
             DialogResult dr = MessageBox.Show(
-                string.Format("ต้องการกู้คืนข้อมูลเวอร์ชัน '{0}'\nกลับมาเป็นข้อมูลปัจจุบันของ 'เตียง {1}' หรือไม่?\n\n(ข้อมูลปัจจุบันจะถูกบันทึกสำรองไว้ในประวัติก่อนกู้คืน เพื่อป้องกันข้อมูลสูญหาย)",
-                    item.Timestamp.ToString("dd/MM/yyyy HH:mm:ss"), currentBed),
-                "ยืนยันการกู้คืนข้อมูล",
+                promptMsg,
+                appendMode ? "ยืนยันการนำประวัติมาต่อท้ายเตียง" : "ยืนยันการกู้คืนข้อมูล",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
 
             if (dr == DialogResult.Yes) {
                 string currentNote = manager.GetBedNote(currentBed);
                 if (!string.IsNullOrEmpty(currentNote)) {
-                    manager.SaveHistorySnapshot(currentBed, "ก่อนกู้คืนข้อมูลย้อนหลัง", currentNote);
+                    manager.SaveHistorySnapshot(currentBed, appendMode ? "ก่อนนำข้อมูลประวัติมาต่อท้าย" : "ก่อนกู้คืนข้อมูลย้อนหลัง", currentNote);
                 }
 
-                manager.SaveBedNote(currentBed, item.Content);
-                context.ShowBedNotes(currentBed);
-                context.ShowNotification(string.Format("กู้คืนข้อมูลเตียง {0} สำเร็จเรียบร้อยแล้ว", currentBed));
+                string finalContent = appendMode && !string.IsNullOrWhiteSpace(currentNote)
+                    ? currentNote.TrimEnd() + "\r\n\r\n" + item.Content
+                    : item.Content;
+
+                manager.SaveBedNote(currentBed, finalContent);
+                context.RefreshBedNotesView(currentBed);
+                context.ShowNotification(appendMode
+                    ? string.Format("นำข้อมูลประวัติมาต่อท้ายเตียง {0} เรียบร้อยแล้ว", currentBed)
+                    : string.Format("กู้คืนข้อมูลเตียง {0} สำเร็จเรียบร้อยแล้ว", currentBed));
                 LoadHistoryForBed(currentBed);
             }
         }
@@ -18308,14 +18555,14 @@ if (diff.TotalSeconds <= 0) {
             lblBedPrompt.Text = "ปลายทาง:";
             lblBedPrompt.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
             lblBedPrompt.ForeColor = Color.FromArgb(51, 65, 85);
-            lblBedPrompt.Location = new Point(14, 17);
+            lblBedPrompt.Location = new Point(12, 17);
             lblBedPrompt.AutoSize = true;
             pnlBottom.Controls.Add(lblBedPrompt);
 
             cmbBedSelector = new ComboBox();
             cmbBedSelector.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbBedSelector.Location = new Point(82, 13);
-            cmbBedSelector.Size = new Size(110, 28);
+            cmbBedSelector.Location = new Point(76, 13);
+            cmbBedSelector.Size = new Size(96, 28);
             cmbBedSelector.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             int maxBeds = (context != null) ? context.TotalBeds : 30;
             for (int i = 1; i <= maxBeds; i++) {
@@ -18329,9 +18576,9 @@ if (diff.TotalSeconds <= 0) {
             pnlBottom.Controls.Add(cmbBedSelector);
 
             btnInsertBed = new Button();
-            btnInsertBed.Text = "🛏️ แทรกลงเตียง 01";
-            btnInsertBed.Location = new Point(202, 10);
-            btnInsertBed.Size = new Size(165, 36);
+            btnInsertBed.Text = "➕ ต่อท้ายเตียง 01";
+            btnInsertBed.Location = new Point(178, 10);
+            btnInsertBed.Size = new Size(162, 36);
             btnInsertBed.BackColor = Color.FromArgb(13, 148, 136);
             btnInsertBed.ForeColor = Color.White;
             btnInsertBed.FlatStyle = FlatStyle.Flat;
@@ -18343,21 +18590,36 @@ if (diff.TotalSeconds <= 0) {
 
             btnCopy = new Button();
             btnCopy.Text = "📋 คัดลอก (e-PHIS)";
-            btnCopy.Location = new Point(376, 10);
-            btnCopy.Size = new Size(155, 36);
+            btnCopy.Location = new Point(346, 10);
+            btnCopy.Size = new Size(136, 36);
             btnCopy.BackColor = Color.FromArgb(37, 99, 235);
             btnCopy.ForeColor = Color.White;
             btnCopy.FlatStyle = FlatStyle.Flat;
             btnCopy.FlatAppearance.BorderSize = 0;
-            btnCopy.Font = new Font("Leelawadee UI", 9.5f, FontStyle.Bold);
+            btnCopy.Font = new Font("Leelawadee UI", 9.25f, FontStyle.Bold);
             btnCopy.Cursor = Cursors.Hand;
             btnCopy.Click += (s, e) => CopyResultToClipboard();
             pnlBottom.Controls.Add(btnCopy);
 
+            Button btnHistoryBed = new Button();
+            btnHistoryBed.Text = "📜 ประวัติเตียง";
+            btnHistoryBed.Location = new Point(488, 10);
+            btnHistoryBed.Size = new Size(102, 36);
+            btnHistoryBed.BackColor = Color.White;
+            btnHistoryBed.ForeColor = Color.FromArgb(15, 118, 110);
+            btnHistoryBed.FlatStyle = FlatStyle.Flat;
+            btnHistoryBed.FlatAppearance.BorderColor = Color.FromArgb(153, 246, 228);
+            btnHistoryBed.Font = new Font("Leelawadee UI", 9f, FontStyle.Bold);
+            btnHistoryBed.Cursor = Cursors.Hand;
+            btnHistoryBed.Click += (s, e) => {
+                if (context != null) context.ShowBedHistory(currentBed);
+            };
+            pnlBottom.Controls.Add(btnHistoryBed);
+
             Button btnClearAll = new Button();
-            btnClearAll.Text = "🧹 ล้างข้อความ";
-            btnClearAll.Location = new Point(540, 10);
-            btnClearAll.Size = new Size(115, 36);
+            btnClearAll.Text = "🧹 ล้าง";
+            btnClearAll.Location = new Point(596, 10);
+            btnClearAll.Size = new Size(72, 36);
             btnClearAll.BackColor = Color.White;
             btnClearAll.ForeColor = Color.FromArgb(71, 85, 105);
             btnClearAll.FlatStyle = FlatStyle.Flat;
@@ -18373,10 +18635,10 @@ if (diff.TotalSeconds <= 0) {
             pnlBottom.Controls.Add(btnClearAll);
 
             Button btnClose = new Button();
-            btnClose.Text = "ปิดหน้าต่าง";
-            btnClose.Size = new Size(95, 36);
+            btnClose.Text = "ปิด";
+            btnClose.Size = new Size(64, 36);
             btnClose.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnClose.Location = new Point(pnlBottom.Width - 110, 10);
+            btnClose.Location = new Point(pnlBottom.Width - 76, 10);
             btnClose.BackColor = Color.White;
             btnClose.ForeColor = Color.FromArgb(51, 65, 85);
             btnClose.FlatStyle = FlatStyle.Flat;
@@ -18649,7 +18911,7 @@ if (diff.TotalSeconds <= 0) {
 
         private void UpdateInsertButtonText() {
             if (btnInsertBed != null) {
-                btnInsertBed.Text = string.Format("🛏️ แทรกลงเตียง {0:D2}", currentBed);
+                btnInsertBed.Text = string.Format("➕ ต่อท้ายเตียง {0:D2}", currentBed);
             }
         }
 
@@ -18758,7 +19020,12 @@ if (diff.TotalSeconds <= 0) {
                 return;
             }
             if (context != null) {
-                context.InsertToBedNote(currentBed, BedNotesManager.NormalizeNewlines(text), string.Format("แทรกแผนการพยาบาลจาก AI ลงเตียง {0:D2} เรียบร้อยแล้ว", currentBed));
+                context.InsertToBedNote(
+                    currentBed,
+                    BedNotesManager.NormalizeNewlines(text),
+                    string.Format("ต่อท้ายแผนการพยาบาลจาก AI ลงเตียง {0:D2} เรียบร้อยแล้ว (คงข้อมูลเดิมครบถ้วน)", currentBed),
+                    "🤖 สำรองก่อนแทรกแผนการพยาบาลจาก AI (ต่อท้าย)"
+                );
             }
             this.Hide();
         }

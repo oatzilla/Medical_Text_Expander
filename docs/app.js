@@ -131,6 +131,7 @@ let row101UpdatedAt = null;
 let currentFilter = 'all';
 let currentSearch = '';
 let activeBedNumber = 1;
+let allHistoryList = [];
 let currentHistoryList = [];
 let selectedHistoryItem = null;
 let pollTimer = null;
@@ -229,11 +230,22 @@ function clearCurrentUser() {
   if (banner) banner.style.display = 'none';
 
   try {
-    if (editModal && editModal.classList.contains('open')) {
-      document.body.classList.remove('modal-open');
-      editModal.classList.remove('open');
-      editModal.setAttribute('aria-hidden', 'true');
-    }
+    const adminGate = document.getElementById('adminPasswordGateDialog');
+    if (adminGate && adminGate.open) adminGate.close();
+  } catch {}
+  try {
+    [
+      'editModal', 'historyModal', 'swapModal', 'userManagementModal',
+      'addEditUserModal', 'emailApiModal', 'templateModal', 'docsModal',
+      'ioModal', 'editDocModal', 'nicNocModal'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.classList.contains('open')) {
+        el.classList.remove('open');
+        el.setAttribute('aria-hidden', 'true');
+      }
+    });
+    document.body.classList.remove('modal-open');
   } catch {}
 
   updateUserUI();
@@ -1240,6 +1252,46 @@ function closeLoginModal() {
   }
 }
 
+async function verifyAdminPasswordWeb(rawPass) {
+  const pass = (rawPass || '').trim();
+  if (!pass) return false;
+  const hash = await sha256Hex(pass);
+  const masterPinHash = '9416a40b88fff19d0365e4c29fb2cd67fcd5022216708f1fa258b1513c56a41d';
+  const matchesAdminUser = Array.isArray(usersCatalogCache) && usersCatalogCache.some(
+    u => u && (u.role === 'admin' || u.user_slot === 0) && u.is_active !== false && u.password_hash === hash
+  );
+  return matchesAdminUser || hash === masterPinHash;
+}
+
+function requestAdminPasswordForUserManagement() {
+  const dialog = document.getElementById('adminPasswordGateDialog');
+  if (!dialog || typeof dialog.showModal !== 'function') {
+    const entered = window.prompt('กรุณากรอกรหัสผ่านผู้ดูแลระบบ (Admin) เพื่อเข้าสู่หน้าจัดการผู้ใช้:');
+    if (entered === null) return;
+    verifyAdminPasswordWeb(entered).then(ok => {
+      if (ok) openUserManagementModal();
+      else showToast('❌ รหัสผ่านผู้ดูแลระบบไม่ถูกต้อง', 'error');
+    });
+    return;
+  }
+  const input = document.getElementById('adminGatePasswordInput');
+  const errEl = document.getElementById('adminGateErrorMessage');
+  if (input) {
+    input.value = '';
+    input.type = 'password';
+  }
+  if (errEl) {
+    errEl.style.display = 'none';
+    errEl.textContent = '';
+  }
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+  if (input) {
+    setTimeout(() => input.focus(), 50);
+  }
+}
+
 function openUserManagementModal() {
   const modal = document.getElementById('userManagementModal');
   if (!modal) return;
@@ -1756,7 +1808,15 @@ function setupEventListeners() {
     }
   });
 
-  btnRestoreFromHistory.addEventListener('click', restoreSelectedHistory);
+  btnRestoreFromHistory.addEventListener('click', () => restoreSelectedHistory(false));
+  const btnAppendFromHistory = document.getElementById('btnAppendFromHistory');
+  if (btnAppendFromHistory) {
+    btnAppendFromHistory.addEventListener('click', () => restoreSelectedHistory(true));
+  }
+  const historyDeletedOnlyCheckbox = document.getElementById('historyDeletedOnlyCheckbox');
+  if (historyDeletedOnlyCheckbox) {
+    historyDeletedOnlyCheckbox.addEventListener('change', applyHistoryFilter);
+  }
 
   // Swap/Move Modal Listeners
   const btnSwapBedFromModal = document.getElementById('btnSwapBedFromModal');
@@ -1829,7 +1889,53 @@ function setupEventListeners() {
     btnOpenUserMgmt.addEventListener('click', () => {
       if (userDropdownMenu) userDropdownMenu.style.display = 'none';
       if (userBadgeBtn) userBadgeBtn.classList.remove('open');
-      openUserManagementModal();
+      requestAdminPasswordForUserManagement();
+    });
+  }
+
+  // Native <dialog> Admin Password Gate for User Management
+  const adminGateDialog = document.getElementById('adminPasswordGateDialog');
+  const adminGateForm = document.getElementById('adminPasswordGateForm');
+  const adminGateInput = document.getElementById('adminGatePasswordInput');
+  const adminGateErr = document.getElementById('adminGateErrorMessage');
+  const btnCloseAdminGate = document.getElementById('btnCloseAdminGate');
+  const btnCancelAdminGate = document.getElementById('btnCancelAdminGate');
+  const btnToggleAdminGatePass = document.getElementById('btnToggleAdminGatePass');
+
+  if (btnCloseAdminGate && adminGateDialog) {
+    btnCloseAdminGate.addEventListener('click', () => adminGateDialog.close());
+  }
+  if (btnCancelAdminGate && adminGateDialog) {
+    btnCancelAdminGate.addEventListener('click', () => adminGateDialog.close());
+  }
+  if (btnToggleAdminGatePass && adminGateInput) {
+    btnToggleAdminGatePass.addEventListener('click', () => {
+      const show = adminGateInput.type === 'password';
+      adminGateInput.type = show ? 'text' : 'password';
+      btnToggleAdminGatePass.innerHTML = show ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+    });
+  }
+  if (adminGateForm && adminGateDialog) {
+    adminGateForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pass = (adminGateInput ? adminGateInput.value : '').trim();
+      if (!pass) return;
+      const ok = await verifyAdminPasswordWeb(pass);
+      if (ok) {
+        if (adminGateInput) adminGateInput.value = '';
+        if (adminGateErr) adminGateErr.style.display = 'none';
+        adminGateDialog.close();
+        openUserManagementModal();
+      } else {
+        if (adminGateErr) {
+          adminGateErr.textContent = '❌ รหัสผ่านผู้ดูแลระบบไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง';
+          adminGateErr.style.display = 'block';
+        }
+        if (adminGateInput) {
+          adminGateInput.focus();
+          adminGateInput.select();
+        }
+      }
     });
   }
 
@@ -1845,11 +1951,10 @@ function setupEventListeners() {
   const btnLogout = document.getElementById('btnLogoutUser');
   if (btnLogout) {
     btnLogout.addEventListener('click', () => {
-      if (confirm('ต้องการออกจากระบบใช่หรือไม่?')) {
-        if (userDropdownMenu) userDropdownMenu.style.display = 'none';
-        if (userBadgeBtn) userBadgeBtn.classList.remove('open');
-        clearCurrentUser();
-      }
+      if (userDropdownMenu) userDropdownMenu.style.display = 'none';
+      if (userBadgeBtn) userBadgeBtn.classList.remove('open');
+      clearCurrentUser();
+      showToast('🚪 ออกจากระบบเรียบร้อยแล้ว', 'info');
     });
   }
 
@@ -2574,6 +2679,10 @@ function setupEventListeners() {
   // Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      const adminGate = document.getElementById('adminPasswordGateDialog');
+      if (adminGate && adminGate.open) {
+        return; // Let native <dialog> handle its own Esc dismissal
+      }
       if (emailApiModal && emailApiModal.classList.contains('open')) {
         closeEmailApiModal();
       } else if (addEditModal && addEditModal.classList.contains('open')) {
@@ -2600,6 +2709,9 @@ function setupEventListeners() {
         closeHistoryModal();
       } else if (swapModal && swapModal.classList.contains('open')) {
         closeSwapModal();
+      } else if (getCurrentUser()) {
+        clearCurrentUser();
+        showToast('🚪 ออกจากระบบเรียบร้อยแล้ว (กด Esc)', 'info');
       }
     }
   });
@@ -3117,6 +3229,32 @@ async function saveCurrentBed() {
   try {
     const nowUtc = new Date().toISOString();
     const remoteBedNum = getRemoteBedNumber(activeBedNumber);
+    const curBedObj = bedsData.find(b => b.bed_number === activeBedNumber);
+    const prevContent = normalizeToCRLF(originalEditContent || (curBedObj ? curBedObj.content : '') || '');
+    const prevTrim = prevContent.trim();
+    const newTrim = content.trim();
+
+    // 0. If user erased all or a substantial portion of existing text, back up previous version first!
+    if (prevTrim && prevTrim !== newTrim && (!newTrim || (prevTrim.length - newTrim.length) >= 15)) {
+      const delReason = !newTrim
+        ? '🗑️ สำรองอัตโนมัติก่อนข้อความถูกลบทั้งหมด (เว็บ/มือถือ)'
+        : `✂️ สำรองอัตโนมัติก่อนลบข้อความ (หายไป ${prevTrim.length - newTrim.length} ตัวอักษร - เว็บ/มือถือ)`;
+      await fetch(`${SUPABASE_URL}/rest/v1/bed_history`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          bed_number: remoteBedNum,
+          reason: delReason,
+          content: prevContent,
+          char_count: prevContent.length,
+          created_at: new Date(Date.now() - 1000).toISOString()
+        })
+      }).catch(err => console.warn('Pre-delete history snapshot error:', err));
+    }
     
     // 1. Upsert bed_notes table (handles both existing and newly added beds 31-60)
     await upsertBedRow(remoteBedNum, content, nowUtc, author);
@@ -3275,13 +3413,15 @@ window.openHistoryModal = async function(bedNum) {
   historyPreviewText.value = '';
   historySelectedMeta.textContent = 'เลือกรายการด้านซ้ายเพื่อดูเนื้อหา';
   btnRestoreFromHistory.disabled = true;
+  const btnAppendHist = document.getElementById('btnAppendFromHistory');
+  if (btnAppendHist) btnAppendHist.disabled = true;
 
   historyModal.classList.add('open');
   historyModal.setAttribute('aria-hidden', 'false');
 
   try {
     const remoteBedNum = getRemoteBedNumber(bedNum);
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/bed_history?bed_number=eq.${remoteBedNum}&order=created_at.desc&limit=50`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/bed_history?bed_number=eq.${remoteBedNum}&order=created_at.desc&limit=80`, {
       headers: {
         'apikey': SUPABASE_KEY,
         'Authorization': `Bearer ${SUPABASE_KEY}`
@@ -3290,27 +3430,46 @@ window.openHistoryModal = async function(bedNum) {
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    currentHistoryList = await res.json();
-
-    if (currentHistoryList.length === 0) {
-      historyListPane.innerHTML = `
-        <div style="padding: 30px 10px; text-align: center; color: var(--text-muted);">
-          <i class="fa-regular fa-clock" style="font-size: 30px; margin-bottom: 8px; color: var(--text-dim);"></i>
-          <p>ยังไม่มีประวัติย้อนหลังของเตียงนี้</p>
-          <small>ระบบจะบันทึกประวัติทันทีเมื่อมีการล้างเตียงหรือแก้ไขข้อมูล</small>
-        </div>`;
-      return;
-    }
-
-    renderHistoryList();
-
-    // Select first item by default
-    selectHistoryItem(currentHistoryList[0]);
+    allHistoryList = await res.json();
+    applyHistoryFilter();
 
   } catch (err) {
     historyListPane.innerHTML = '<div class="history-loading" style="color:var(--accent-alert);">ไม่สามารถโหลดประวัติได้</div>';
   }
 };
+
+function applyHistoryFilter() {
+  const chk = document.getElementById('historyDeletedOnlyCheckbox');
+  const onlyDeleted = !!(chk && chk.checked);
+  if (!onlyDeleted) {
+    currentHistoryList = allHistoryList.slice();
+  } else {
+    currentHistoryList = allHistoryList.filter(item => {
+      const r = (item.reason || '');
+      return r.includes('ลบ') || r.includes('ล้าง') || r.includes('Clear') || r.includes('ก่อน') || r.includes('สำรอง') || r.includes('ย้าย') || r.includes('สลับ');
+    });
+  }
+
+  selectedHistoryItem = null;
+  historyPreviewText.value = '';
+  btnRestoreFromHistory.disabled = true;
+  const btnAppendHist = document.getElementById('btnAppendFromHistory');
+  if (btnAppendHist) btnAppendHist.disabled = true;
+
+  if (currentHistoryList.length === 0) {
+    historyListPane.innerHTML = `
+      <div style="padding: 30px 10px; text-align: center; color: var(--text-muted);">
+        <i class="fa-regular fa-clock" style="font-size: 30px; margin-bottom: 8px; color: var(--text-dim);"></i>
+        <p>${onlyDeleted ? 'ไม่พบรายการที่ถูกลบ/ล้างของเตียงนี้' : 'ยังไม่มีประวัติย้อนหลังของเตียงนี้'}</p>
+        <small>ระบบจะบันทึกประวัติอัตโนมัติทันทีเมื่อมีการลบข้อความ ล้างเตียง หรือแทรกข้อมูล</small>
+      </div>`;
+    historySelectedMeta.textContent = 'ไม่พบรายการประวัติ';
+    return;
+  }
+
+  renderHistoryList();
+  selectHistoryItem(currentHistoryList[0]);
+}
 
 function renderHistoryList() {
   historyListPane.innerHTML = '';
@@ -3345,21 +3504,52 @@ function selectHistoryItem(item) {
   historyPreviewText.value = item.content || '';
   historySelectedMeta.textContent = `${formatDateTimeThai(item.created_at)} • ${item.reason || 'บันทึก'} (${(item.content || '').length} ตัวอักษร)`;
   btnRestoreFromHistory.disabled = false;
+  const btnAppendHist = document.getElementById('btnAppendFromHistory');
+  if (btnAppendHist) btnAppendHist.disabled = false;
 }
 
-async function restoreSelectedHistory() {
+async function restoreSelectedHistory(appendMode = false) {
   if (!selectedHistoryItem) return;
-  if (!confirm(`ต้องการกู้คืนเนื้อหานี้กลับมายัง เตียง ${activeBedNumber} ใช่หรือไม่?`)) return;
+  const promptText = appendMode
+    ? `ต้องการนำเนื้อหาประวัติช่วง ${formatDateTimeThai(selectedHistoryItem.created_at)} ไปต่อท้ายข้อมูลปัจจุบันของ เตียง ${activeBedNumber} ใช่หรือไม่?\n(ข้อมูลปัจจุบันจะยังคงอยู่ครบทั้งหมด)`
+    : `ต้องการกู้คืนเนื้อหานี้กลับไปแทนที่ข้อมูลปัจจุบันของ เตียง ${activeBedNumber} ใช่หรือไม่?\n(ระบบจะสำรองข้อมูลปัจจุบันเก็บไว้ในประวัติให้ก่อนกู้คืน)`;
+  if (!confirm(promptText)) return;
 
   try {
     const nowUtc = new Date().toISOString();
-    const content = normalizeToCRLF(selectedHistoryItem.content || '');
+    const restoredPart = normalizeToCRLF(selectedHistoryItem.content || '');
     const remoteBedNum = getRemoteBedNumber(activeBedNumber);
+    const bed = bedsData.find(b => b.bed_number === activeBedNumber);
+    const existingContent = normalizeToCRLF((bed && bed.content) ? bed.content : '');
 
-    const restoredBy = `กู้คืนจากประวัติ (${formatDateTimeThai(selectedHistoryItem.created_at)})`;
+    // Back up current bed content before restoring/appending
+    if (existingContent.trim()) {
+      await fetch(`${SUPABASE_URL}/rest/v1/bed_history`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          bed_number: remoteBedNum,
+          reason: appendMode ? 'ก่อนนำข้อมูลประวัติมาต่อท้าย (เว็บ/มือถือ)' : 'ก่อนกู้คืนข้อมูลย้อนหลัง (เว็บ/มือถือ)',
+          content: existingContent,
+          char_count: existingContent.length,
+          created_at: new Date(Date.now() - 1000).toISOString()
+        })
+      }).catch(err => console.warn('Pre-restore backup warning:', err));
+    }
+
+    const content = (appendMode && existingContent.trim())
+      ? normalizeToCRLF(existingContent.trimEnd() + '\r\n\r\n' + restoredPart)
+      : restoredPart;
+
+    const restoredBy = appendMode
+      ? `ต่อท้ายจากประวัติ (${formatDateTimeThai(selectedHistoryItem.created_at)})`
+      : `กู้คืนจากประวัติ (${formatDateTimeThai(selectedHistoryItem.created_at)})`;
     await upsertBedRow(remoteBedNum, content, nowUtc, restoredBy);
 
-    const bed = bedsData.find(b => b.bed_number === activeBedNumber);
     if (bed) {
       bed.content = content;
       bed.updated_at = nowUtc;
@@ -3370,7 +3560,9 @@ async function restoreSelectedHistory() {
     bedVersion = null;
     lastLocalBedSaveMap.set(remoteBedNum, Date.now());
 
-    showToast(`✅ กู้คืนข้อมูลมายังเตียง ${activeBedNumber} สำเร็จแล้ว`, 'success');
+    showToast(appendMode
+      ? `✅ นำข้อมูลประวัติมาต่อท้ายเตียง ${activeBedNumber} สำเร็จแล้ว`
+      : `✅ กู้คืนข้อมูลมายังเตียง ${activeBedNumber} สำเร็จแล้ว`, 'success');
     closeHistoryModal();
     renderBeds(new Set([activeBedNumber]));
     updateStats();

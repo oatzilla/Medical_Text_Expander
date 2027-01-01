@@ -15,7 +15,7 @@
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="style.css?v=2.3.5">
+  <link rel="stylesheet" href="style.css?v=2.3.6">
 </head>
 <body>
   <!-- Top Navigation Bar -->
@@ -27,7 +27,7 @@
         </div>
         <div class="brand-text">
           <h1 class="brand-title">Ward Bed Notes</h1>
-          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal v2.3.5)</span>
+          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal v2.3.6)</span>
         </div>
       </div>
 
@@ -294,8 +294,14 @@
       </div>
 
       <div class="modal-body history-body">
-        <div class="history-list-pane" id="historyListPane">
-          <div class="history-loading">กำลังโหลดประวัติ...</div>
+        <div class="history-left-column">
+          <label class="history-filter-bar">
+            <input type="checkbox" id="historyDeletedOnlyCheckbox">
+            <span>🗑️ เฉพาะรายการที่ถูกลบ / ล้าง / ก่อนแทรก</span>
+          </label>
+          <div class="history-list-pane" id="historyListPane">
+            <div class="history-loading">กำลังโหลดประวัติ...</div>
+          </div>
         </div>
         <div class="history-preview-pane">
           <div class="preview-header">
@@ -304,8 +310,11 @@
           </div>
           <textarea id="historyPreviewText" readonly placeholder="เนื้อหาประวัติจะแสดงที่นี่..."></textarea>
           <div class="history-actions">
-            <button class="btn btn-primary" id="btnRestoreFromHistory">
-              <i class="fa-solid fa-rotate-left"></i> กู้คืนเวอร์ชันนี้ไปยังเตียง
+            <button class="btn btn-secondary" id="btnAppendFromHistory" style="background:#2563eb; color:#fff; border:none;" disabled>
+              <i class="fa-solid fa-plus"></i> นำมาต่อท้ายเตียงปัจจุบัน
+            </button>
+            <button class="btn btn-primary" id="btnRestoreFromHistory" disabled>
+              <i class="fa-solid fa-rotate-left"></i> กู้คืนแทนที่ทั้งเตียง
             </button>
           </div>
         </div>
@@ -1198,11 +1207,40 @@
     </div>
   </div>
 
+  <!-- Admin Password Gate Dialog (Native <dialog> for User Management) -->
+  <dialog id="adminPasswordGateDialog" class="native-modal-dialog" aria-labelledby="adminGateTitle">
+    <div class="native-dialog-header">
+      <div class="modal-header-left">
+        <span class="modal-badge-docs"><i class="fa-solid fa-shield-halved"></i> Admin Security</span>
+        <h1 class="modal-title" id="adminGateTitle" style="font-size:1.05rem;">🔒 ยืนยันรหัสผ่านผู้ดูแลระบบ</h1>
+      </div>
+      <button type="button" class="modal-close-btn" id="btnCloseAdminGate" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <form id="adminPasswordGateForm" class="native-dialog-body">
+      <p class="native-dialog-desc">กรุณากรอกรหัสผ่านผู้ดูแลระบบ (Admin) เพื่อเข้าสู่หน้าจัดการผู้ใช้งาน:</p>
+      <div class="doc-form-group" style="margin-bottom: 10px;">
+        <div style="display:flex; gap:6px;">
+          <input type="password" id="adminGatePasswordInput" class="doc-form-input" placeholder="ระบุรหัสผ่านผู้ดูแลระบบ..." autocomplete="current-password" autofocus required style="flex:1; font-size:1rem;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnToggleAdminGatePass" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="padding:0 12px;">
+            <i class="fa-solid fa-eye"></i>
+          </button>
+        </div>
+      </div>
+      <div id="adminGateErrorMessage" class="alert-box-danger" style="display:none; margin-bottom: 10px;"></div>
+      <div class="native-dialog-footer">
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCancelAdminGate">ยกเลิก</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="btnConfirmAdminGate">
+          <i class="fa-solid fa-unlock-keyhole"></i> ยืนยันรหัสผ่าน
+        </button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Toast Notification Container -->
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Application Logic -->
-  <script src="app.js?v=2.3.5"></script>
-  <script src="nic_noc.js?v=2.3.5"></script>
+  <script src="app.js?v=2.3.6"></script>
+  <script src="nic_noc.js?v=2.3.6"></script>
 </body>
 </html>

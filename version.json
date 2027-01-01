@@ -1,8 +1,8 @@
 {
-  "version": "2.3.5",
+  "version": "2.3.6",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
-  "releaseDate": "2026-12-25",
-  "release_date": "2026-12-25",
-  "changelog": "- ปรับกิจกรรมการพยาบาลด้านการดูแลแผลให้สอดคล้องกับแนวปฏิบัติของโรงพยาบาล: พยาบาลไม่ต้องทำแผลผ่าตัด (ปรับเป็นสังเกตและประเมินสภาพผ้าปิดแผล/แผลผ่าตัด และรายงานแพทย์เมื่อพบความผิดปกติ) และให้ระบุการทำแผลเฉพาะแผลกดทับ (Pressure injury dressing) เท่านั้น ครบทุกส่วนทั้งคลัง 142 เทมเพลต (Desktop/Web/Supabase Row 102), ปุ่มคีย์ด่วน, แผนการพยาบาล NANDA-I/NIC/NOC และกฎคำสั่งของระบบ AI (Google Gemini)"
+  "releaseDate": "2027-01-01",
+  "release_date": "2027-01-01",
+  "changelog": "- กดปิดหน้าต่าง ปุ่มออก หรือกด Esc ให้ออกจากระบบทันที (Auto-Logout on Exit/Esc) ทั้งบน Desktop และ Web Portal เพื่อความปลอดภัยของข้อมูลผู้ป่วย\n- บังคับยืนยันรหัสผ่านผู้ดูแลระบบ (Admin Password Gate) ทุกครั้งก่อนเปิดหน้าต่างจัดการผู้ใช้ (User Management) ทั้งบน Desktop และ Web Portal\n- ปรับการแทรกแผนการพยาบาลจาก AI ช่วยร่างและคลังเทมเพลตให้เป็นโหมดต่อท้ายข้อมูลเดิมเท่านั้น (Append-Only) ห้ามทับข้อมูลเก่าหาย พร้อมสำรองประวัติอัตโนมัติก่อนแทรกและก่อนลบข้อความ\n- อัปเกรดระบบประวัติข้อมูลเตียงย้อนหลัง (Bed History & Recovery): บันทึกประวัติอัตโนมัติเมื่อข้อความถูกลบ/หายไป, รวมประวัติจากเครื่องและ Cloud ไม่ตกหล่น, เพิ่มตัวกรองเฉพาะรายการที่ถูกลบ และเพิ่มปุ่ม 'นำมาต่อท้ายเตียงปัจจุบัน' ควบคู่กับ 'กู้คืนแทนที่ทั้งเตียง'"
 }

@@ -1150,10 +1150,13 @@ body {
     min-height: 420px;
   }
 
-  .history-list-pane {
+  .history-left-column {
     width: 320px;
     border-right: 1px solid var(--border-subtle);
     padding-right: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .history-preview-pane {
@@ -1162,12 +1165,40 @@ body {
   }
 }
 
+.history-left-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.22);
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.history-filter-bar input[type="checkbox"] {
+  accent-color: #dc2626;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
 .history-list-pane {
   display: flex;
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
-  max-height: 420px;
+  max-height: 380px;
 }
 
 .history-item {
@@ -1253,6 +1284,60 @@ body {
 .history-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Native <dialog> Admin Password Gate */
+dialog.native-modal-dialog {
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg, 14px);
+  background: var(--bg-card, #ffffff);
+  color: var(--text-main, #0f172a);
+  width: min(440px, 92vw);
+  max-width: 440px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+  margin: auto;
+  overflow: hidden;
+}
+
+dialog.native-modal-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.native-modal-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.native-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #ffffff;
+}
+
+.native-dialog-body {
+  padding: 18px 20px;
+}
+
+.native-dialog-desc {
+  margin: 0 0 12px 0;
+  font-size: 0.9rem;
+  color: var(--text-muted, #475569);
+  line-height: 1.5;
+}
+
+.native-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 /* Toast Notifications */
