@@ -33,7 +33,7 @@ Write-Host "[Build] OK -> $OutExe (v$($vi.ProductVersion) / FileVersion $($vi.Fi
 
 if ($SyncWeb) {
     Write-Host "[Sync] Copying web/ -> docs/..." -ForegroundColor Cyan
-    foreach ($f in @("index.html", "app.js", "festive-login.js", "style.css", "nic_noc.js", "manifest.json", "templates.json", "appointment.html")) {
+    foreach ($f in @("index.html", "app.js", "festive-login.js", "enhancements.js", "style.css", "nic_noc.js", "manifest.json", "templates.json", "appointment.html")) {
         $src = Join-Path "web" $f
         if (Test-Path $src) {
             Copy-Item $src (Join-Path "docs" $f) -Force

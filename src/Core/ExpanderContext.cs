@@ -806,7 +806,7 @@ namespace MedicalTextExpander {
                     }
                 }
 
-                string combinedContent = "{\"version\":\"2.5.1\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
+                string combinedContent = "{\"version\":\"2.6.0\",\"categories\":" + jsonTpl + ",\"raw_text\":\"" + sbRaw.ToString() + "\"}";
                 SupabaseSyncClient client = new SupabaseSyncClient(supabaseUrl, supabaseKey, totalBeds);
                 string who = (userManager != null && userManager.CurrentUser != null) ? userManager.CurrentUser.Username : "Desktop Admin";
                 bool ok = client.SaveRow102TemplatesJson(combinedContent, who);
@@ -1053,6 +1053,50 @@ namespace MedicalTextExpander {
             keybd_event(VK_V, 0, 0, 0);
             keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0);
             keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+        }
+
+        public BedNotesManager BedNotesManagerInstance { get { return bedNotesManager; } }
+
+        public void ShowCommandPalette(IWin32Window owner = null, int activeBed = -1) {
+            int bedToUse = activeBed;
+            if (bedToUse <= 0 && bedNotesForm != null && !bedNotesForm.IsDisposed) bedToUse = bedNotesForm.CurrentBed;
+            if (bedToUse <= 0) bedToUse = 1;
+            using (var dlg = new CommandPaletteDialog(this, bedNotesManager, bedToUse)) {
+                if (owner != null) dlg.ShowDialog(owner);
+                else dlg.ShowDialog();
+            }
+        }
+
+        public void ShowDynamicSnippetForm(TemplateItem preselect = null, int activeBed = -1) {
+            int bedToUse = activeBed;
+            if (bedToUse <= 0 && bedNotesForm != null && !bedNotesForm.IsDisposed) bedToUse = bedNotesForm.CurrentBed;
+            if (bedToUse <= 0) bedToUse = 1;
+            using (var dlg = new DynamicSnippetFormDialog(this, bedToUse, preselect)) {
+                dlg.ShowDialog();
+            }
+        }
+
+        public void ShowWardHandover() {
+            if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
+                try { bedNotesForm.FlushSave(); } catch {}
+            }
+            using (var dlg = new WardHandoverDialog(this, bedNotesManager)) {
+                dlg.ShowDialog();
+            }
+        }
+
+        public void ToggleBedTagAndSync(int bedNum, string tagId) {
+            int slot = (bedNotesManager != null) ? bedNotesManager.ActiveUserSlot : 0;
+            bool added = BedTagCatalog.ToggleTag(slot, bedNum, tagId);
+            if (userManager != null) userManager.SyncBedTagsToCloud();
+            if (bedNotesForm != null && !bedNotesForm.IsDisposed) {
+                bedNotesForm.RefreshTagBar();
+                bedNotesForm.RefreshAllBedButtons();
+            }
+            BedTagDef def = BedTagCatalog.FindDef(tagId);
+            if (def != null) {
+                ShowNotification(string.Format("{0}แท็ก {1} เตียง {2:D2} แล้ว", added ? "ติด" : "ถอด", def.DisplayLabel, bedNum));
+            }
         }
 
         public void ShowPalette(int targetBed = -1) {

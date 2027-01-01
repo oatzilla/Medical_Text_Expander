@@ -15,7 +15,7 @@
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <link rel="stylesheet" href="style.css?v=2.5.1">
+  <link rel="stylesheet" href="style.css?v=2.6.0">
 </head>
 <body>
   <!-- Top Navigation Bar -->
@@ -27,7 +27,7 @@
         </div>
         <div class="brand-text">
           <h1 class="brand-title">Ward Bed Notes</h1>
-          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal v2.5.1)</span>
+          <span class="brand-subtitle">ระบบบันทึกผู้ป่วยรายเตียง (Cloud Portal v2.6.0)</span>
         </div>
       </div>
 
@@ -87,6 +87,18 @@
           </div>
         </div>
         
+        <button class="nav-templates-btn nav-cmdk-btn" id="btnOpenCommandPalette" title="ค้นหาด่วนและสั่งงานทุกอย่างด้วยคีย์บอร์ด (Ctrl+K)">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <span class="nav-btn-text">ค้นหาด่วน (Ctrl+K)</span>
+        </button>
+        <button class="nav-templates-btn nav-form-btn" id="btnOpenSnippetFormNav" title="ฟอร์มกรอกช่องว่างอัตโนมัติ (V/S, Pain, CMS, แผล, 142 เทมเพลต)">
+          <i class="fa-solid fa-file-pen"></i>
+          <span class="nav-btn-text">ฟอร์มกรอกด่วน</span>
+        </button>
+        <button class="nav-templates-btn nav-sbar-btn" id="btnOpenHandoverNav" title="สรุปส่งเวร SBAR ทั้งวอร์ด 1 หน้า พร้อมพิมพ์ A4">
+          <i class="fa-solid fa-clipboard-list"></i>
+          <span class="nav-btn-text">ส่งเวร SBAR</span>
+        </button>
         <button class="nav-templates-btn nav-docs-btn" id="openDocsModalBtn" title="เปิดศูนย์รวมเอกสารและแบบฟอร์มประจำวอร์ด (Ward Documents & Forms)">
           <i class="fa-solid fa-folder-open"></i>
           <span class="nav-btn-text">เอกสาร & แบบฟอร์มวอร์ด</span>
@@ -230,8 +242,17 @@
       </div>
 
       <div class="modal-body">
+        <!-- Bed Status Tags Toggle Bar -->
+        <div class="edit-tag-bar" id="editModalTagBar"></div>
+
         <!-- Quick Templates Bar -->
         <div class="quick-templates-bar">
+          <button type="button" class="btn-picker-trigger" id="btnVoiceDictate" style="background: rgba(220, 38, 38, 0.1); color: #b91c1c; border-color: rgba(220, 38, 38, 0.3);" title="พูดภาษาไทยเพื่อพิมพ์ลงบันทึกเตียงอัตโนมัติ (Web Speech API)">
+            <i class="fa-solid fa-microphone"></i> พูดเพื่อพิมพ์ (ไทย)
+          </button>
+          <button type="button" class="btn-picker-trigger" id="btnOpenSnippetFormFromModal" style="background: rgba(37, 99, 235, 0.1); color: #1d4ed8; border-color: rgba(37, 99, 235, 0.3);" title="เปิดฟอร์มกรอกช่องว่างอัตโนมัติ (V/S, Pain, CMS, 142 เทมเพลต)">
+            <i class="fa-solid fa-file-pen"></i> ฟอร์มกรอกด่วน
+          </button>
           <button type="button" class="btn-picker-trigger" id="btnOpenTemplatePicker" title="เปิดคลังเลือกข้อวินิจฉัยและกิจกรรมการพยาบาล">
             <i class="fa-solid fa-book-medical"></i> เลือกข้อวินิจฉัย/DAR (142 เทมเพลต)
           </button>
@@ -245,6 +266,11 @@
           <button type="button" class="quick-tag-btn" data-snippet="[Order] IV:  Med:  Diet:  Activity: ">+ Order</button>
           <button type="button" class="quick-tag-btn" data-snippet="[SBAR]&#10;S: &#10;B: &#10;A: &#10;R: ">+ SBAR</button>
           <button type="button" class="quick-tag-btn" data-snippet="[SOS] Score:  (Alert: )">+ SOS</button>
+        </div>
+
+        <div class="voice-interim-banner" id="voiceInterimBanner" style="display:none;">
+          <span class="voice-dot"></span>
+          <span class="voice-interim-text">🎙️ กำลังรับเสียงภาษาไทย...</span>
         </div>
 
         <div class="editor-container">
@@ -1244,12 +1270,113 @@
     </form>
   </dialog>
 
+  <!-- Command Palette Dialog (Ctrl+K / Cmd+K) -->
+  <dialog id="commandPaletteDialog" class="native-modal-dialog cmd-palette-dialog" aria-labelledby="cmdPaletteTitle">
+    <div class="cmd-palette-top">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+        <h1 id="cmdPaletteTitle" style="margin:0; font-size:0.9rem; color:#94a3b8; font-weight:700;">⌘ ค้นหาและสั่งงานด่วน (Ctrl+K)</h1>
+        <button type="button" class="modal-close-btn" id="btnCloseCmdPalette" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <input type="search" id="cmdPaletteInput" class="cmd-palette-input" placeholder="พิมพ์เลขเตียง (12), แท็ก (npo), เทมเพลต (.pain), หรือคำสั่ง (sbar, form)..." autofocus>
+    </div>
+    <div class="cmd-palette-list" id="cmdPaletteList"></div>
+    <div class="cmd-palette-footer">↑↓ เลือก • Enter ทำงานทันที • Esc ปิด</div>
+  </dialog>
+
+  <!-- Dynamic Snippet Form Dialog (Espanso-Style Auto Placeholder Filler) -->
+  <dialog id="snippetFormDialog" class="native-modal-dialog wide-native-dialog" aria-labelledby="snippetFormTitle">
+    <div class="native-dialog-header" style="background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);">
+      <div class="modal-header-left">
+        <span class="modal-badge-docs"><i class="fa-solid fa-wand-magic-sparkles"></i> Dynamic Snippet Form</span>
+        <h1 class="modal-title" id="snippetFormTitle" style="font-size:1.05rem;">📝 ฟอร์มกรอกช่องว่างอัตโนมัติ (แบบ Espanso)</h1>
+      </div>
+      <button type="button" class="modal-close-btn" id="btnCloseSnippetForm" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="snippet-tabs">
+      <button type="button" class="snippet-tab-btn active" id="btnSnippetTabQuick">⚡ ฟอร์มคลินิกสำเร็จรูป (4 แบบ)</button>
+      <button type="button" class="snippet-tab-btn" id="btnSnippetTabTemplate">📚 เติมช่อง ... จากคลัง 142 เทมเพลต</button>
+    </div>
+    <div class="snippet-dialog-grid">
+      <div class="snippet-left-pane">
+        <div id="snippetQuickBar" style="margin-bottom:8px;">
+          <select id="snippetQuickSelect" class="doc-form-input" style="font-weight:700;">
+            <option value="vs">🩺 1. สัญญาณชีพ &amp; ออกซิเจน (V/S &amp; O2)</option>
+            <option value="pain">😣 2. ประเมินความปวด &amp; ให้ยาแก้ปวด (Pain DAR)</option>
+            <option value="cms">🦶 3. ประเมิน CMS / 5Ps (Ortho Neuro-Vascular)</option>
+            <option value="wound">🩸 4. สังเกตแผลผ่าตัด &amp; สายระบาย (Wound &amp; Drain)</option>
+          </select>
+        </div>
+        <div id="snippetTemplateBar" style="display:none; flex-direction:column; gap:6px; margin-bottom:8px;">
+          <input type="search" id="snippetTemplateSearch" class="doc-form-input" placeholder="ค้นหาเทมเพลต (เช่น .pain, .tka, แผล)...">
+          <select id="snippetTemplateSelect" class="doc-form-input"></select>
+        </div>
+        <div id="snippetFieldsContainer" class="snippet-fields-scroll"></div>
+      </div>
+      <div class="snippet-right-pane">
+        <label style="font-size:0.85rem; font-weight:700; margin-bottom:6px; display:block;">📄 ตัวอย่างข้อความพร้อมบันทึก (แก้ไขเพิ่มได้):</label>
+        <textarea id="snippetPreviewText" class="snippet-preview-ta" rows="12"></textarea>
+      </div>
+    </div>
+    <div class="snippet-dialog-footer">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <label for="snippetTargetBedSelect" style="font-size:0.85rem; font-weight:700;">ปลายทาง:</label>
+        <select id="snippetTargetBedSelect" class="doc-form-input" style="width:110px; height:34px; font-weight:700;"></select>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btnSnippetCopy"><i class="fa-regular fa-copy"></i> คัดลอก (e-PHIS)</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnSnippetAppend"><i class="fa-solid fa-plus"></i> ต่อท้ายข้อมูลเตียง</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 1-Page SBAR Ward Handover Summary Dialog -->
+  <dialog id="wardHandoverDialog" class="native-modal-dialog wide-native-dialog" aria-labelledby="wardHandoverTitle">
+    <div class="native-dialog-header" style="background: linear-gradient(135deg, #0f4c81 0%, #1d4ed8 100%);">
+      <div class="modal-header-left">
+        <span class="modal-badge-docs"><i class="fa-solid fa-clipboard-list"></i> SBAR Ward Handover</span>
+        <h1 class="modal-title" id="wardHandoverTitle" style="font-size:1.05rem;">📋 สรุปส่งเวรประจำหอผู้ป่วย 1 หน้า</h1>
+      </div>
+      <button type="button" class="modal-close-btn" id="btnCloseHandover" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="handover-stats-bar" id="handoverStatsLine">กำลังสรุปข้อมูลวอร์ด...</div>
+    <div class="snippet-dialog-grid">
+      <div class="snippet-left-pane" style="max-width:250px;">
+        <label for="handoverTagFilter" style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:4px;">กรองตามแท็กสถานะ:</label>
+        <select id="handoverTagFilter" class="doc-form-input" style="margin-bottom:8px;">
+          <option value="">แสดงทุกเตียงที่มีผู้ป่วย</option>
+          <option value="NPO">🔴 NPO</option>
+          <option value="POSTOP">🔵 Post-Op</option>
+          <option value="FALL">🟡 Fall Risk</option>
+          <option value="DC">🟢 D/C วันนี้</option>
+          <option value="ISO">🟣 แยกโรค</option>
+          <option value="LAB">🟠 รอ Lab/XR</option>
+        </select>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnHandoverSelectAll" style="flex:1;">เลือกทั้งหมด</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnHandoverClearAll" style="flex:1;">ล้างเลือก</button>
+        </div>
+        <div id="handoverBedChecklist" class="snippet-fields-scroll"></div>
+      </div>
+      <div class="snippet-right-pane">
+        <textarea id="handoverSummaryText" class="snippet-preview-ta" rows="15"></textarea>
+      </div>
+    </div>
+    <div class="snippet-dialog-footer">
+      <span style="font-size:0.8rem; color:var(--text-muted);">* รองรับพิมพ์เป็นแผ่นส่งเวร A4 หรือบันทึก PDF ได้ทันที</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btnHandoverCopy"><i class="fa-regular fa-copy"></i> คัดลอกทั้งหมด</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnHandoverPrint" style="background:#2563eb; border:none;"><i class="fa-solid fa-print"></i> พิมพ์ / บันทึก PDF (A4)</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Toast Notification Container -->
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Application Logic -->
-  <script src="festive-login.js?v=2.5.1"></script>
-  <script src="app.js?v=2.5.1"></script>
-  <script src="nic_noc.js?v=2.5.1"></script>
+  <script src="festive-login.js?v=2.6.0"></script>
+  <script src="app.js?v=2.6.0"></script>
+  <script src="nic_noc.js?v=2.6.0"></script>
+  <script src="enhancements.js?v=2.6.0"></script>
 </body>
 </html>

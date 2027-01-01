@@ -208,6 +208,62 @@ namespace MedicalTextExpander {
             }
         }
 
+        public static GeminiResult GenerateWardHandoverBrief(string apiKey, string model, string pdpaSafeWardText) {
+            GeminiResult res = new GeminiResult();
+            Stopwatch sw = Stopwatch.StartNew();
+            string key = (apiKey ?? "").Trim();
+            if (string.IsNullOrEmpty(key)) {
+                res.Success = false;
+                res.ErrorMessage = "ยังไม่ได้ตั้งค่า Google Gemini API Key";
+                return res;
+            }
+            string mdl = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
+            string sys = "คุณคือหัวหน้าเวรพยาบาลวิชาชีพ ช่วยสรุปจุดเฝ้าระวังสำคัญทั้งหอผู้ป่วยจากการส่งเวร (Ward Safety Briefing) เป็นภาษาไทยกระชับ ไม่มี Markdown (**, ##) แบ่งเป็น 3 หัวข้อสั้นๆ: 1) เคสเฝ้าระวังใกล้ชิด/ความเสี่ยงสูง 2) เคสเตรียมผ่าตัด/NPO/รอผลตรวจ 3) ข้อควรระวังสำคัญสำหรับเวรถัดไป โดยระบุเฉพาะเลขเตียง ห้ามระบุชื่อผู้ป่วยหรือ HN";
+            string usr = "ข้อมูลสรุปเตียงในวอร์ด:\n" + (pdpaSafeWardText ?? "");
+            try {
+                NetworkBootstrap.Initialize();
+                string url = "https://generativelanguage.googleapis.com/v1beta/models/" + Uri.EscapeDataString(mdl) + ":generateContent";
+                string payload = BuildRequestJson(sys, usr, 0.2, 2048);
+                byte[] bodyBytes = Encoding.UTF8.GetBytes(payload);
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "POST";
+                req.ContentType = "application/json; charset=utf-8";
+                req.Headers["x-goog-api-key"] = key;
+                req.KeepAlive = true;
+                req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                req.Timeout = 60000;
+                req.ReadWriteTimeout = 60000;
+                req.ContentLength = bodyBytes.Length;
+                using (Stream reqStream = req.GetRequestStream()) reqStream.Write(bodyBytes, 0, bodyBytes.Length);
+                string respJson = "";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) respJson = sr.ReadToEnd();
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                string extracted = ExtractGeminiResponseText(respJson);
+                if (string.IsNullOrWhiteSpace(extracted)) {
+                    res.Success = false;
+                    res.ErrorMessage = "AI ไม่สามารถสรุปข้อมูลได้ในขณะนี้";
+                    return res;
+                }
+                res.Success = true;
+                res.Text = SanitizeClinicalOutput(extracted);
+                return res;
+            } catch (WebException wex) {
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                res.Success = false;
+                res.ErrorMessage = FormatWebError(wex, mdl);
+                return res;
+            } catch (Exception ex) {
+                sw.Stop();
+                res.ElapsedMs = sw.ElapsedMilliseconds;
+                res.Success = false;
+                res.ErrorMessage = "เกิดข้อผิดพลาด: " + ex.Message;
+                return res;
+            }
+        }
+
         private static string BuildSystemPrompt(int formatIndex, int detailIndex, int diagCountIndex) {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("คุณคือพยาบาลวิชาชีพชำนาญการประจำหอผู้ป่วยในโรงพยาบาลไทย ทำหน้าที่ช่วยร่างแผนการพยาบาลและบันทึกทางการพยาบาลอย่างถูกต้องตามหลักวิชาการพยาบาลและมาตรฐานสากล (Focus Charting DAR / NANDA-I / NIC / NOC)");
@@ -249,7 +305,13 @@ namespace MedicalTextExpander {
                 sb.AppendLine();
             }
 
-            if (formatIndex == 1) {
+            if (formatIndex == 3) {
+                sb.AppendLine("รูปแบบผลลัพธ์ (สรุปส่งเวร SBAR ประจำเตียง):");
+                sb.AppendLine("S (Situation): [อาการปัจจุบัน ปัญหาหลัก และสัญญาณชีพล่าสุด เว้น ... สำหรับค่าที่ไม่ได้ระบุ]");
+                sb.AppendLine("B (Background): [การวินิจฉัย โรคประจำตัว การผ่าตัด/หัตถการ และประวัติสำคัญ]");
+                sb.AppendLine("A (Assessment): [การประเมินอาการสำคัญ ภาวะเสี่ยงที่ต้องเฝ้าระวัง แผล/สายระบาย/CMS]");
+                sb.AppendLine("R (Recommendation): [แผนการดูแลต่อเนื่อง สิ่งที่เวรถัดไปต้องติดตาม ยา/Lab/X-ray/NPO/D/C]");
+            } else if (formatIndex == 1) {
                 sb.AppendLine("รูปแบบผลลัพธ์ของแต่ละข้อวินิจฉัย (Focus Charting DAR แยก 3 เวร):");
                 if (multiDiag) sb.AppendLine("[ข้อวินิจฉัยที่ 1]");
                 sb.AppendLine("Focus: [ระบุข้อวินิจฉัยทางการพยาบาลเป็นภาษาไทย พร้อมชื่อภาษาอังกฤษในวงเล็บ]");

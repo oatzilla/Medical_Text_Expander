@@ -757,6 +757,25 @@ namespace MedicalTextExpander {
             btnInsertToBed.Click += (s, e) => InsertToBed(false);
             pnlActionToolbar.Controls.Add(btnInsertToBed);
 
+            Button btnFillForm = new Button();
+            btnFillForm.Text = "📝 กรอกช่องว่าง (...)";
+            btnFillForm.Size = new Size(132, 30);
+            btnFillForm.BackColor = Color.FromArgb(37, 99, 235);
+            btnFillForm.ForeColor = Color.White;
+            btnFillForm.FlatStyle = FlatStyle.Flat;
+            btnFillForm.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            btnFillForm.Cursor = Cursors.Hand;
+            btnFillForm.Click += (s, e) => {
+                if (lstTemplates.SelectedItems.Count == 0) return;
+                TemplateItem item = lstTemplates.SelectedItems[0].Tag as TemplateItem;
+                if (item != null && context != null) {
+                    int bNum = GetSelectedBedNumber();
+                    this.Hide();
+                    context.ShowDynamicSnippetForm(item, bNum);
+                }
+            };
+            pnlActionToolbar.Controls.Add(btnFillForm);
+
             btnReplaceBed = new Button();
             btnReplaceBed.Text = "แทนที่เตียง";
             btnReplaceBed.Size = new Size(95, 30);

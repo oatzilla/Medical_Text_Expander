@@ -476,6 +476,20 @@ namespace MedicalTextExpander {
             lblInputHead.Margin = new Padding(0, 4, 8, 2);
             pnlExamples.Controls.Add(lblInputHead);
 
+            Button btnPullBedCtx = new Button();
+            btnPullBedCtx.Text = "📥 ดึงบริบทเตียงนี้ (ตัดชื่อ/HN ตาม PDPA)";
+            btnPullBedCtx.Font = new Font("Leelawadee UI", 8.25f, FontStyle.Bold);
+            btnPullBedCtx.BackColor = Color.FromArgb(204, 251, 241);
+            btnPullBedCtx.ForeColor = Color.FromArgb(15, 118, 110);
+            btnPullBedCtx.FlatStyle = FlatStyle.Flat;
+            btnPullBedCtx.FlatAppearance.BorderColor = Color.FromArgb(94, 234, 212);
+            btnPullBedCtx.AutoSize = true;
+            btnPullBedCtx.Height = 24;
+            btnPullBedCtx.Margin = new Padding(2, 1, 6, 2);
+            btnPullBedCtx.Cursor = Cursors.Hand;
+            btnPullBedCtx.Click += (s, e) => PullCurrentBedContextForAi();
+            pnlExamples.Controls.Add(btnPullBedCtx);
+
             AddExampleChip(pnlExamples, "ตัวอย่าง: ปวดหลังผ่าตัด TKA", "ผู้ป่วยหลังผ่าตัด TKA วันที่ 1 บ่นปวดเข่ามาก Pain score 7/10 เข่าบวมตึงเล็กน้อย ยังไม่กล้างอเข่าหรือลงน้ำหนัก ไม่มีเลือดซึมผ้าก๊อซ");
             AddExampleChip(pnlExamples, "ตัวอย่าง: ไข้สูง/สงสัยติดเชื้อ", "ผู้ป่วยมีไข้สูงหนาวสั่น T 38.9 °C, PR 112 /min, RR 24 /min, BP 96/60 mmHg อ่อนเพลีย ปัสสาวะออกน้อย");
             AddExampleChip(pnlExamples, "ตัวอย่าง: ฟอกเลือด/น้ำเกิน", "ผู้ป่วย CKD ระยะสุดท้าย รอฟอกเลือด มีอาการเหนื่อยหอบ นอนราบไม่ได้ SpO2 93% ขาบวม 2+ มีเส้น AVF แขนซ้าย");
@@ -502,7 +516,8 @@ namespace MedicalTextExpander {
             cmbFormat.Items.AddRange(new object[] {
                 "Focus Charting (DAR) — รวม 1 ชุด",
                 "Focus Charting (DAR) — แยก 3 เวร",
-                "แผนการพยาบาล NANDA-I / NIC / NOC"
+                "แผนการพยาบาล NANDA-I / NIC / NOC",
+                "สรุปส่งเวร SBAR (จากบริบทเตียง)"
             });
             cmbFormat.SelectedIndex = 0;
             pnlControls.Controls.Add(cmbFormat);
@@ -709,6 +724,21 @@ namespace MedicalTextExpander {
                     RefreshApiKeyStatus();
                 }
             }
+        }
+
+        private void PullCurrentBedContextForAi() {
+            if (context == null || context.BedNotesManagerInstance == null) return;
+            string rawNote = context.BedNotesManagerInstance.GetBedNote(currentBed);
+            if (string.IsNullOrWhiteSpace(rawNote)) {
+                MessageBox.Show(string.Format("เตียง {0:D2} ยังไม่มีบันทึกข้อความให้ดึงบริบทครับ", currentBed), "เตียงว่าง", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string safeNote = GeminiNursingService.StripPossiblePhi(rawNote);
+            txtProblem.Text = safeNote;
+            txtProblem.SelectionStart = txtProblem.TextLength;
+            txtProblem.Focus();
+            lblResultStatus.ForeColor = Color.FromArgb(15, 118, 110);
+            lblResultStatus.Text = string.Format("📥 ดึงบริบทจากเตียง {0:D2} และตัดข้อมูลระบุตัวตน (PDPA) ออกให้แล้ว — กด 'ให้ AI สร้าง' ได้เลย", currentBed);
         }
 
         private void UpdateInsertButtonText() {

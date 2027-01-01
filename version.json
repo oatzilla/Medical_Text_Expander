@@ -1,8 +1,8 @@
 {
-  "version": "2.5.1",
+  "version": "2.6.0",
   "downloadUrl": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "download_url": "https://github.com/oatzilla/Medical_Text_Expander/releases/latest/download/Medical_Text_Expander.exe",
   "releaseDate": "2027-01-01",
   "release_date": "2027-01-01",
-  "changelog": "- ปรับตรรกะการแสดงปีใหม่บนแบนเนอร์การ์ตูน Login (Desktop & Web): ตั้งแต่วันที่ 27-31 ธ.ค. จะแสดงเลขปีใหม่ของปีถัดไปล่วงหน้าอัตโนมัติ (เช่น 27-31 ธ.ค. 2027 แสดงเลข 2028) และเปลี่ยนปี ค.ศ. / พ.ศ. อัตโนมัติทุกปีจากนาฬิกาเครื่อง"
+  "changelog": "- Ctrl+K Command Palette & ป้ายแท็กสีสถานะเตียง (🔴 NPO, 🟡 Fall Risk, 🔵 Post-Op, 🟢 D/C, 🟣 แยกโรค, 🟠 รอ Lab/XR) ซิงค์ข้าม Desktop และ Web Portal ผ่าน Supabase Row 101 พร้อมค้นหา/กรองตามแท็กและคำสั่งลัด\n- ฟอร์มกรอกช่องว่างอัตโนมัติ (Dynamic Snippet Form แบบ Espanso) ครบทั้ง 4 ฟอร์มคลินิกสำเร็จรูป (V/S, Pain DAR+ตั้งเตือน 30 นาที, CMS/5Ps, สังเกตแผล/สายระบาย) และตัวสแกนเติมช่อง ... อัตโนมัติสำหรับทุกเทมเพลต 142 รายการ ทั้ง Desktop และ Web\n- ระบบพูดเพื่อพิมพ์ภาษาไทย (Web Speech API th-TH) ในหน้าแก้ไขเตียงบน Web Portal\n- AI ช่วยร่างดึงบริบทเตียงเดิม (ตัดชื่อ/HN อัตโนมัติตาม PDPA) + โหมดสรุปส่งเวร SBAR เตียงนี้ + หน้าต่างสรุปส่งเวร SBAR ทั้งวอร์ด 1 หน้า พร้อมสั่งพิมพ์/PDF (A4) และ AI สรุปจุดเฝ้าระวังทั้งวอร์ด"
 }

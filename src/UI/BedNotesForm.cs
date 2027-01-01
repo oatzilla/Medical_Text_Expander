@@ -54,6 +54,8 @@ namespace MedicalTextExpander {
         private Label lblListTitle;
         private FlowLayoutPanel flowBeds;
         private Panel pnlNoteHeader;
+        private FlowLayoutPanel pnlTagBar;
+        private readonly Dictionary<string, Button> tagToggleButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
         private FlowLayoutPanel pnlQuickButtons;
 
         private Label lblAppTitle;
@@ -583,6 +585,41 @@ namespace MedicalTextExpander {
             lblCharCount.AutoSize = true;
             pnlNoteHeader.Controls.Add(lblCharCount);
 
+            // --- Visual Bed Status Tag Toggle Strip ---
+            pnlTagBar = new FlowLayoutPanel();
+            pnlTagBar.Dock = DockStyle.Top;
+            pnlTagBar.AutoSize = true;
+            pnlTagBar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            pnlTagBar.WrapContents = true;
+            pnlTagBar.BackColor = Color.FromArgb(248, 250, 252);
+            pnlTagBar.Padding = new Padding(6, 2, 6, 3);
+
+            Label lblTagsHead = new Label();
+            lblTagsHead.Text = "🏷️ แท็กเตียง:";
+            lblTagsHead.Font = new Font("Leelawadee UI", 8.25f, FontStyle.Bold);
+            lblTagsHead.ForeColor = Color.FromArgb(71, 85, 105);
+            lblTagsHead.Margin = new Padding(0, 4, 4, 0);
+            lblTagsHead.AutoSize = true;
+            pnlTagBar.Controls.Add(lblTagsHead);
+
+            foreach (BedTagDef def in BedTagCatalog.AllTags) {
+                BedTagDef tagDef = def;
+                Button tBtn = new Button();
+                tBtn.Text = tagDef.DisplayLabel;
+                tBtn.Font = new Font("Leelawadee UI", 8f, FontStyle.Bold);
+                tBtn.Height = 23;
+                tBtn.AutoSize = true;
+                tBtn.FlatStyle = FlatStyle.Flat;
+                tBtn.Margin = new Padding(2, 1, 2, 1);
+                tBtn.Cursor = Cursors.Hand;
+                if (bedToolTip != null) bedToolTip.SetToolTip(tBtn, tagDef.Description + " (คลิกเพื่อติด/ถอดแท็กเตียงนี้)");
+                tBtn.Click += (s, e) => {
+                    if (context != null) context.ToggleBedTagAndSync(currentBed, tagDef.Id);
+                };
+                tagToggleButtons[tagDef.Id] = tBtn;
+                pnlTagBar.Controls.Add(tBtn);
+            }
+
             // --- Quick Templates Toolbar ---
             pnlQuickButtons = new FlowLayoutPanel();
             pnlQuickButtons.Dock = DockStyle.Top;
@@ -742,6 +779,48 @@ namespace MedicalTextExpander {
             btnQuickAi.Click += (s, e) => context.ShowAiNursing(currentBed);
             pnlQuickButtons.Controls.Add(btnQuickAi);
 
+            Button btnQuickCmdK = new Button();
+            btnQuickCmdK.Text = "⌘ ค้นหาด่วน (Ctrl+K)";
+            btnQuickCmdK.Font = new Font("Leelawadee UI", 8.2f, FontStyle.Bold);
+            btnQuickCmdK.BackColor = Color.FromArgb(15, 23, 42);
+            btnQuickCmdK.ForeColor = Color.White;
+            btnQuickCmdK.FlatStyle = FlatStyle.Flat;
+            btnQuickCmdK.FlatAppearance.BorderSize = 0;
+            btnQuickCmdK.Height = 25;
+            btnQuickCmdK.AutoSize = true;
+            btnQuickCmdK.Margin = new Padding(2, 1, 2, 1);
+            btnQuickCmdK.Cursor = Cursors.Hand;
+            btnQuickCmdK.Click += (s, e) => context.ShowCommandPalette(this, currentBed);
+            pnlQuickButtons.Controls.Add(btnQuickCmdK);
+
+            Button btnQuickDynForm = new Button();
+            btnQuickDynForm.Text = "📝 ฟอร์มกรอกด่วน";
+            btnQuickDynForm.Font = new Font("Leelawadee UI", 8.2f, FontStyle.Bold);
+            btnQuickDynForm.BackColor = Color.FromArgb(219, 234, 254);
+            btnQuickDynForm.ForeColor = Color.FromArgb(29, 78, 216);
+            btnQuickDynForm.FlatStyle = FlatStyle.Flat;
+            btnQuickDynForm.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
+            btnQuickDynForm.Height = 25;
+            btnQuickDynForm.AutoSize = true;
+            btnQuickDynForm.Margin = new Padding(2, 1, 2, 1);
+            btnQuickDynForm.Cursor = Cursors.Hand;
+            btnQuickDynForm.Click += (s, e) => context.ShowDynamicSnippetForm(null, currentBed);
+            pnlQuickButtons.Controls.Add(btnQuickDynForm);
+
+            Button btnQuickHandover = new Button();
+            btnQuickHandover.Text = "📋 สรุปส่งเวร SBAR";
+            btnQuickHandover.Font = new Font("Leelawadee UI", 8.2f, FontStyle.Bold);
+            btnQuickHandover.BackColor = Color.FromArgb(204, 251, 241);
+            btnQuickHandover.ForeColor = Color.FromArgb(15, 118, 110);
+            btnQuickHandover.FlatStyle = FlatStyle.Flat;
+            btnQuickHandover.FlatAppearance.BorderColor = Color.FromArgb(94, 234, 212);
+            btnQuickHandover.Height = 25;
+            btnQuickHandover.AutoSize = true;
+            btnQuickHandover.Margin = new Padding(2, 1, 2, 1);
+            btnQuickHandover.Cursor = Cursors.Hand;
+            btnQuickHandover.Click += (s, e) => context.ShowWardHandover();
+            pnlQuickButtons.Controls.Add(btnQuickHandover);
+
             txtNote = new TextBox();
             txtNote.Dock = DockStyle.Fill;
             txtNote.HideSelection = false;
@@ -761,11 +840,26 @@ namespace MedicalTextExpander {
 
             split.Panel2.Controls.Add(txtNote);
             split.Panel2.Controls.Add(pnlQuickButtons);
+            split.Panel2.Controls.Add(pnlTagBar);
             split.Panel2.Controls.Add(pnlNoteHeader);
 
             pnlNoteHeader.SendToBack();
+            pnlTagBar.SendToBack();
             pnlQuickButtons.SendToBack();
             txtNote.BringToFront();
+
+            BedTagCatalog.OnTagsChanged += () => {
+                if (!this.IsDisposed && this.IsHandleCreated) {
+                    try {
+                        this.BeginInvoke(new Action(() => {
+                            if (!this.IsDisposed) {
+                                RefreshTagBar();
+                                RefreshAllBedButtons();
+                            }
+                        }));
+                    } catch {}
+                }
+            };
 
             // Docking order
             this.Controls.Add(split);
@@ -822,6 +916,16 @@ namespace MedicalTextExpander {
                     } else {
                         this.Hide();
                     }
+                } else if (e.Control && e.KeyCode == Keys.K) {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    FlushSave();
+                    if (context != null) context.ShowCommandPalette(this, currentBed);
+                } else if (e.Control && e.Shift && e.KeyCode == Keys.F) {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    FlushSave();
+                    if (context != null) context.ShowDynamicSnippetForm(null, currentBed);
                 } else if (e.Control && (e.KeyCode == Keys.Oemplus || e.KeyCode == Keys.Add)) {
                     AdjustFontSize(1.0f);
                     e.Handled = true;
@@ -1600,6 +1704,7 @@ namespace MedicalTextExpander {
             }
 
             UpdateCharCount();
+            RefreshTagBar();
             RefreshAllBedButtons();
             try {
                 if (txtNote.CanFocus) {
@@ -1610,8 +1715,31 @@ namespace MedicalTextExpander {
             } catch {}
         }
 
+        public void RefreshTagBar() {
+            int slot = (manager != null) ? manager.ActiveUserSlot : 0;
+            foreach (BedTagDef def in BedTagCatalog.AllTags) {
+                Button btn;
+                if (!tagToggleButtons.TryGetValue(def.Id, out btn) || btn == null) continue;
+                bool active = BedTagCatalog.HasTag(slot, currentBed, def.Id);
+                if (active) {
+                    btn.BackColor = def.BgColor;
+                    btn.ForeColor = def.TextColor;
+                    btn.FlatAppearance.BorderColor = def.BorderColor;
+                    btn.FlatAppearance.BorderSize = 2;
+                    btn.Text = "✓ " + def.DisplayLabel;
+                } else {
+                    btn.BackColor = Color.White;
+                    btn.ForeColor = Color.FromArgb(100, 116, 139);
+                    btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+                    btn.FlatAppearance.BorderSize = 1;
+                    btn.Text = def.DisplayLabel;
+                }
+            }
+        }
+
         public void RefreshAllBedButtons() {
             int total = (context != null) ? context.TotalBeds : 30;
+            int slot = (manager != null) ? manager.ActiveUserSlot : 0;
             if (flowBeds != null) flowBeds.SuspendLayout();
             try {
                 DateTime now = DateTime.Now;
@@ -1622,6 +1750,8 @@ namespace MedicalTextExpander {
 
                     bool hasData = manager.HasNote(i);
                     bool isSelected = (i == currentBed);
+                    string compactTags = BedTagCatalog.GetCompactBadgeText(slot, i);
+                    bool hasTags = !string.IsNullOrEmpty(compactTags);
                     BedColorHelper.BedTheme theme = BedColorHelper.GetTheme(i);
 
                     WardReminderItem urgent = null;
@@ -1650,21 +1780,24 @@ namespace MedicalTextExpander {
                             }
                         }
                     } else {
+                        string line2 = hasTags ? compactTags : (isSelected ? "● เลือก" : (hasData ? "● มีข้อมูล" : "(ว่าง)"));
                         if (isSelected) {
-                            UiPerfHelper.ApplyBedButtonStyle(btn, theme.Primary, Color.White, theme.TextDark, 2, FontBedBold85, string.Format("เตียง {0:D2}\n● เลือก", i));
-                        } else if (hasData) {
-                            UiPerfHelper.ApplyBedButtonStyle(btn, theme.SoftBg, theme.TextDark, theme.Border, 1, FontBedBold8, string.Format("เตียง {0:D2}\n● มีข้อมูล", i));
+                            UiPerfHelper.ApplyBedButtonStyle(btn, theme.Primary, Color.White, theme.TextDark, 2, FontBedBold85, string.Format("เตียง {0:D2}\n{1}", i, line2));
+                        } else if (hasData || hasTags) {
+                            UiPerfHelper.ApplyBedButtonStyle(btn, theme.SoftBg, theme.TextDark, theme.Border, 1, FontBedBold8, string.Format("เตียง {0:D2}\n{1}", i, line2));
                         } else {
                             UiPerfHelper.ApplyBedButtonStyle(btn, Color.FromArgb(248, 250, 252), Color.FromArgb(148, 163, 184), theme.Border, 1, FontBedRegular8, string.Format("เตียง {0:D2}\n(ว่าง)", i));
                         }
                     }
 
                     if (bedToolTip != null) {
+                        string fullTags = BedTagCatalog.GetFullTagLabels(slot, i);
+                        string tagInfo = !string.IsNullOrEmpty(fullTags) ? "\n🏷️ สถานะ: " + fullTags : "";
                         string remInfo = (urgent != null)
                             ? string.Format("\n⏱ ตัวเตือนหัตถการ: {0} ({1})", urgent.Title, urgent.RemainingText)
                             : "";
-                        string tipText = string.Format("เตียง {0:D2}: {1}{2}\n(คีย์ลัดใน e-PHIS: พิมพ์ .b{0})",
-                            i, manager.GetPreview(i), remInfo);
+                        string tipText = string.Format("เตียง {0:D2}: {1}{2}{3}\n(คีย์ลัดใน e-PHIS: พิมพ์ .b{0})",
+                            i, manager.GetPreview(i), tagInfo, remInfo);
                         if (bedToolTip.GetToolTip(btn) != tipText) {
                             bedToolTip.SetToolTip(btn, tipText);
                         }
@@ -1680,6 +1813,7 @@ namespace MedicalTextExpander {
         private void FilterBeds(string query) {
             string q = query.Trim().ToLower();
             int total = (context != null) ? context.TotalBeds : 30;
+            int slot = (manager != null) ? manager.ActiveUserSlot : 0;
             if (flowBeds != null) flowBeds.SuspendLayout();
             try {
                 for (int i = 1; i <= total; i++) {
@@ -1693,7 +1827,8 @@ namespace MedicalTextExpander {
                     } else {
                         string bedStr = "เตียง " + i;
                         string note = manager.GetBedNote(i).ToLower();
-                        visible = (i.ToString() == q || bedStr.Contains(q) || note.Contains(q));
+                        string tags = (BedTagCatalog.GetFullTagLabels(slot, i) + " " + string.Join(" ", BedTagCatalog.GetTags(slot, i).ToArray())).ToLower();
+                        visible = (i.ToString() == q || bedStr.Contains(q) || note.Contains(q) || tags.Contains(q));
                     }
                     if (btn.Visible != visible) btn.Visible = visible;
                 }

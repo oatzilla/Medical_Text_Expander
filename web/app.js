@@ -169,6 +169,7 @@ let emailConfigCache = {
   api_key: "",
   sender: ""
 };
+let bedTagsCache = {};
 
 let activeOtpState = {
   username: "",
@@ -494,6 +495,10 @@ async function fetchUsersCatalogFromCloud() {
           if (parsed.ward_config && typeof parsed.ward_config.total_beds === 'number') {
             setTotalBeds(parsed.ward_config.total_beds, false);
           }
+          if (parsed.bed_tags && typeof parsed.bed_tags === 'object') {
+            bedTagsCache = parsed.bed_tags;
+            try { localStorage.setItem('ward_bed_tags_cache', JSON.stringify(bedTagsCache)); } catch {}
+          }
           if (parsed.email_config) {
             emailConfigCache = {
               api_key: parsed.email_config.api_key || '',
@@ -524,6 +529,9 @@ async function fetchUsersCatalogFromCloud() {
       }
       if (parsed && parsed.ward_config && typeof parsed.ward_config.total_beds === 'number') {
         setTotalBeds(parsed.ward_config.total_beds, false);
+      }
+      if (parsed && parsed.bed_tags && typeof parsed.bed_tags === 'object') {
+        bedTagsCache = parsed.bed_tags;
       }
       if (parsed && parsed.email_config) {
         emailConfigCache = {
@@ -560,6 +568,7 @@ async function saveUsersCatalogToCloud(usersList) {
   const payload = {
     version: 1,
     ward_config: { total_beds: totalBeds },
+    bed_tags: bedTagsCache || {},
     users: usersList,
     email_config: emailConfigCache
   };
@@ -2699,8 +2708,8 @@ function setupEventListeners() {
   // Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      const adminGate = document.getElementById('adminPasswordGateDialog');
-      if (adminGate && adminGate.open) {
+      const openNativeDialog = document.querySelector('dialog[open]');
+      if (openNativeDialog) {
         return; // Let native <dialog> handle its own Esc dismissal
       }
       if (emailApiModal && emailApiModal.classList.contains('open')) {
@@ -2902,12 +2911,19 @@ function renderBeds(changedBeds = new Set()) {
 
     // Search Query
     if (currentSearch) {
+      const slot = getActiveWorkspaceSlot();
+      const bedTags = (typeof window.getWardBedTags === 'function') ? window.getWardBedTags(slot, bed.bed_number) : [];
+      const tagSearchStr = bedTags.map(id => {
+        const def = Array.isArray(window.BED_TAG_DEFS) ? window.BED_TAG_DEFS.find(t => t.id === id) : null;
+        return def ? `${def.id} ${def.label} ${def.desc}` : id;
+      }).join(' ').toLowerCase();
       const matchBedNum = `เตียง ${bed.bed_number}`.toLowerCase().includes(currentSearch) ||
                           `bed ${bed.bed_number}`.toLowerCase().includes(currentSearch) ||
                           `${bed.bed_number}` === currentSearch;
       const matchContent = (bed.content || '').toLowerCase().includes(currentSearch);
       const matchAuthor = (bed.updated_by || '').toLowerCase().includes(currentSearch);
-      return matchBedNum || matchContent || matchAuthor;
+      const matchTags = tagSearchStr.includes(currentSearch);
+      return matchBedNum || matchContent || matchAuthor || matchTags;
     }
 
     return true;
@@ -2941,6 +2957,11 @@ function renderBeds(changedBeds = new Set()) {
 
     const hasOverflow = isOccupied && (bed.content.length > 120 || bed.content.split('\n').length > 4);
 
+    const slotForTags = getActiveWorkspaceSlot();
+    const tagBadgesHtml = (typeof window.renderBedTagBadgesHtml === 'function')
+      ? window.renderBedTagBadgesHtml(slotForTags, bed.bed_number)
+      : '';
+
     card.innerHTML = `
       <div class="bed-card-header">
         <div class="bed-badge">
@@ -2951,6 +2972,7 @@ function renderBeds(changedBeds = new Set()) {
           ${isOccupied ? '● มีผู้ป่วย' : '○ ว่าง'}
         </span>
       </div>
+      ${tagBadgesHtml}
 
       <div class="bed-card-body" onclick="openEditModal(${bed.bed_number})">
         <div class="bed-note-content ${hasOverflow ? 'has-overflow' : ''}">${contentDisplay}</div>
@@ -3182,6 +3204,9 @@ window.openEditModal = function(bedNum) {
   }
 
   updateCharCount();
+  if (typeof window.renderEditModalTagBar === 'function') {
+    window.renderEditModalTagBar(bedNum);
+  }
   document.body.classList.add('modal-open');
   editModal.classList.add('open');
   editModal.setAttribute('aria-hidden', 'false');
@@ -3206,6 +3231,9 @@ window.openEditModal = function(bedNum) {
 };
 
 function closeEditModal() {
+  if (typeof window.stopVoiceDictation === 'function') {
+    window.stopVoiceDictation();
+  }
   if (!templateModal || !templateModal.classList.contains('open')) {
     document.body.classList.remove('modal-open');
   }
@@ -3379,6 +3407,11 @@ async function clearCurrentBed() {
 
     clearEditDraft(activeBedNumber);
     originalEditContent = '';
+    const slotKey = `${getActiveWorkspaceSlot()}_${activeBedNumber}`;
+    if (bedTagsCache && bedTagsCache[slotKey]) {
+      delete bedTagsCache[slotKey];
+      saveUsersCatalogToCloud(usersCatalogCache).catch(() => {});
+    }
 
     showToast(`ล้างข้อมูลเตียง ${activeBedNumber} เรียบร้อย (สำรองในประวัติแล้ว)`, 'success');
     closeEditModal();
@@ -5994,3 +6027,86 @@ async function sha256Hex(str) {
   }
   return sha256FallbackHex(String(str ?? ''));
 }
+
+// ==========================================
+// Enhancements Bridge Helpers (v2.6.0)
+// ==========================================
+window.getWardBedsData = function () { return bedsData || []; };
+window.getWardActiveSlot = function () { return getActiveWorkspaceSlot(); };
+window.getWardTotalBeds = function () { return totalBeds || 30; };
+
+window.getWardBedTags = function (slot, bedNum) {
+  const key = `${slot}_${bedNum}`;
+  if (!bedTagsCache || typeof bedTagsCache !== 'object') {
+    try {
+      const cached = localStorage.getItem('ward_bed_tags_cache');
+      if (cached) bedTagsCache = JSON.parse(cached) || {};
+    } catch {}
+  }
+  return Array.isArray(bedTagsCache[key]) ? bedTagsCache[key].slice() : [];
+};
+
+window.toggleWardBedTag = async function (bedNum, tagId) {
+  const slot = getActiveWorkspaceSlot();
+  const key = `${slot}_${bedNum}`;
+  if (!bedTagsCache || typeof bedTagsCache !== 'object') bedTagsCache = {};
+  const list = Array.isArray(bedTagsCache[key]) ? bedTagsCache[key].slice() : [];
+  const idx = list.indexOf(tagId);
+  let added = false;
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    list.push(tagId);
+    added = true;
+  }
+  if (list.length > 0) bedTagsCache[key] = list;
+  else delete bedTagsCache[key];
+
+  try { localStorage.setItem('ward_bed_tags_cache', JSON.stringify(bedTagsCache)); } catch {}
+  renderBeds(new Set([bedNum]));
+
+  try {
+    await saveUsersCatalogToCloud(usersCatalogCache);
+    showToast(`${added ? 'ติด' : 'ถอด'}แท็ก ${tagId} เตียง ${String(bedNum).padStart(2, '0')} แล้ว`, 'success');
+  } catch (err) {
+    console.warn('Sync bed_tags failed:', err);
+  }
+};
+
+window.getFlatTemplates = function () {
+  const out = [];
+  if (Array.isArray(templateCategories)) {
+    templateCategories.forEach(cat => {
+      const catName = cat.name || cat.category || '';
+      if (Array.isArray(cat.items)) {
+        cat.items.forEach(it => {
+          if (it) out.push({ shortcut: it.shortcut || '', title: it.title || '', content: it.content || '', category: catName });
+        });
+      }
+    });
+  }
+  return out;
+};
+
+window.appendTextToBedWeb = function (bedNum, text) {
+  const clean = (text || '').trim();
+  if (!clean) return;
+  const isModalOpen = !!(editModal && editModal.classList.contains('open') && activeBedNumber === bedNum);
+  const doAppend = () => {
+    const area = document.getElementById('noteTextarea');
+    if (!area) return;
+    const cur = area.value || '';
+    area.value = cur.trim() ? `${cur.trimEnd()}\n\n${clean}` : clean;
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    area.scrollTop = area.scrollHeight;
+    if (typeof updateCharCount === 'function') updateCharCount();
+    if (typeof saveEditDraft === 'function') saveEditDraft();
+    showToast(`➕ ต่อท้ายข้อความลงเตียง ${String(bedNum).padStart(2, '0')} เรียบร้อยแล้ว (กด 'บันทึกลง Cloud' เพื่อซิงค์)`, 'success');
+  };
+  if (isModalOpen) {
+    doAppend();
+  } else if (typeof openEditModal === 'function') {
+    openEditModal(bedNum);
+    setTimeout(doAppend, 160);
+  }
+};

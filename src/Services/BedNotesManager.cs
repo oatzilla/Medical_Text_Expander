@@ -559,6 +559,7 @@ namespace MedicalTextExpander {
             if (!string.IsNullOrEmpty(cur) && !string.IsNullOrEmpty(cur.Trim())) {
                 SaveHistorySnapshot(bedNum, "ก่อนล้างข้อมูลเตียง (Clear)", cur);
             }
+            BedTagCatalog.ClearTags(activeUserSlot, bedNum);
             SaveBedNote(bedNum, "");
         }
 
@@ -594,6 +595,7 @@ namespace MedicalTextExpander {
 
                 SaveBedNote(fromBed, toNote);
                 SaveBedNote(toBed, fromNote);
+                BedTagCatalog.SwapOrMoveTags(activeUserSlot, fromBed, toBed, true);
 
                 if (OnBedChanged != null) {
                     try { OnBedChanged(fromBed, toNote); } catch {}
@@ -611,6 +613,7 @@ namespace MedicalTextExpander {
 
                 SaveBedNote(toBed, fromNote);
                 SaveBedNote(fromBed, "");
+                BedTagCatalog.SwapOrMoveTags(activeUserSlot, fromBed, toBed, false);
 
                 if (OnBedChanged != null) {
                     try { OnBedChanged(fromBed, ""); } catch {}

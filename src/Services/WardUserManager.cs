@@ -246,6 +246,7 @@ namespace MedicalTextExpander {
             if (!string.IsNullOrEmpty(json) && json.Contains("\"users\"")) {
                 var loaded = ParseUsersCatalog(json);
                 ParseEmailConfigFromJson(json);
+                BedTagCatalog.ParseBedTagsFromJson(json);
                 if (applyWardConfig) ParseWardConfigFromJson(json);
                 if (loaded != null && loaded.Count > 0) {
                     lock (userLock) {
@@ -258,6 +259,7 @@ namespace MedicalTextExpander {
                     string localJson = BedNotesManager.ReadFileSafe(catalogFilePath);
                     var loaded = ParseUsersCatalog(localJson);
                     ParseEmailConfigFromJson(localJson);
+                    BedTagCatalog.ParseBedTagsFromJson(localJson);
                     if (applyWardConfig) ParseWardConfigFromJson(localJson);
                     if (loaded != null && loaded.Count > 0) {
                         lock (userLock) {
@@ -969,11 +971,18 @@ namespace MedicalTextExpander {
             return list;
         }
 
+        public void SyncBedTagsToCloud() {
+            ThreadPool.QueueUserWorkItem(_ => {
+                try { SaveCatalogInternal(); } catch {}
+            });
+        }
+
         public string SerializeUsersCatalog(List<WardUserItem> list) {
             var sb = new StringBuilder();
             sb.Append("{\"version\":1,");
             int totalBeds = (context != null) ? context.TotalBeds : 30;
             sb.AppendFormat("\"ward_config\":{{\"total_beds\":{0}}},", totalBeds);
+            sb.AppendFormat("\"bed_tags\":{0},", BedTagCatalog.SerializeBedTagsJson());
             sb.Append("\"email_config\":{");
             sb.AppendFormat("\"api_key\":\"{0}\",\"sender\":\"{1}\"", SupabaseSyncClient.EscapeJson(EmailApiKey ?? ""), SupabaseSyncClient.EscapeJson(EmailSender ?? ""));
             sb.Append("},\"users\":[");
